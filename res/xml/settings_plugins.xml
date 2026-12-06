@@ -15,6 +15,12 @@
             app:layout="@layout/settings_preference" />
 
         <Preference
+            android:key="openPluginsDashboard"
+            android:summary="@string/plugins_dashboard_summary"
+            android:title="@string/plugins_dashboard_title"
+            app:layout="@layout/settings_preference" />
+
+        <Preference
             android:key="openPluginsFolder"
             android:summary="@string/plugins_open_folder_summary"
             android:title="@string/plugins_open_folder_title"

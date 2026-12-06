@@ -61,6 +61,9 @@ public class GameState {
     private static int maxCombo = 0;
     private static int objectCount = 0;
     private static int objectsHit = 0;
+    private static int hit300 = 0;
+    private static int hit100 = 0;
+    private static int hit50 = 0;
     private static int misses = 0;
     private static float unstableRate = -1;
     private static float pp = -1;
@@ -77,6 +80,14 @@ public class GameState {
     private static String beatmapArtist = "";
     private static String beatmapDifficulty = "";
     private static String beatmapMD5 = "";
+    private static String beatmapCreator = "";
+    private static int beatmapLength = 0;
+    private static int beatmapMaxCombo = 0;
+    private static float bpm = 0;
+
+    // === Frame timing (smoothed; display only) ===
+    private static float frameTimeMs = 0;
+    private static float fps = 0;
 
     // === Mod info ===
     private static String activeMods = "";
@@ -96,6 +107,9 @@ public class GameState {
     public static void setMaxCombo(int v) { maxCombo = v; }
     public static void setObjectCount(int v) { objectCount = v; }
     public static void setObjectsHit(int v) { objectsHit = v; }
+    public static void setHit300(int v) { hit300 = v; }
+    public static void setHit100(int v) { hit100 = v; }
+    public static void setHit50(int v) { hit50 = v; }
     public static void setMisses(int v) { misses = v; }
     public static void setUnstableRate(float v) { unstableRate = v; }
     public static void setPP(float v) { pp = v; }
@@ -111,6 +125,9 @@ public class GameState {
     public static int getMaxCombo() { return maxCombo; }
     public static int getObjectCount() { return objectCount; }
     public static int getObjectsHit() { return objectsHit; }
+    public static int getHit300() { return hit300; }
+    public static int getHit100() { return hit100; }
+    public static int getHit50() { return hit50; }
     public static int getMisses() { return misses; }
     public static float getUnstableRate() { return unstableRate; }
     public static float getPP() { return pp; }
@@ -135,7 +152,45 @@ public class GameState {
     public static String getBeatmapArtist() { return beatmapArtist; }
     public static String getBeatmapDifficulty() { return beatmapDifficulty; }
     public static String getBeatmapMD5() { return beatmapMD5; }
+    public static String getBeatmapCreator() { return beatmapCreator; }
+    public static int getBeatmapLength() { return beatmapLength; }
+    public static int getBeatmapMaxCombo() { return beatmapMaxCombo; }
+    public static float getBPM() { return bpm; }
     public static String getActiveMods() { return activeMods; }
+
+    public static void setBeatmapDetails(String creator, int length, int maxCombo) {
+        beatmapCreator = creator == null ? "" : creator;
+        beatmapLength = Math.max(0, length);
+        beatmapMaxCombo = Math.max(0, maxCombo);
+    }
+
+    public static void setBpm(float value) {
+        bpm = Float.isFinite(value) ? value : 0;
+    }
+
+    /**
+     * Map progress in the range [0, 1], derived from the gameplay clock and
+     * the beatmap duration. Read-only convenience for HUDs.
+     */
+    public static float getProgress() {
+        if (beatmapLength <= 0) {
+            return 0;
+        }
+        return Math.max(0f, Math.min(1f, elapsedTime / beatmapLength));
+    }
+
+    public static float getFrameTimeMs() { return frameTimeMs; }
+    public static float getFPS() { return fps; }
+
+    /** Called with the frame's delta time in seconds. */
+    public static void setFrameTime(float seconds) {
+        if (!Float.isFinite(seconds) || seconds <= 0f || seconds > 1f) {
+            return;
+        }
+        frameTimeMs = seconds * 1000f;
+        float instantFps = 1f / seconds;
+        fps = fps <= 0f ? instantFps : fps * 0.9f + instantFps * 0.1f;
+    }
     public static void setBeatmapInfo(String name, String artist, String difficulty, String md5) {
         beatmapName = name;
         beatmapArtist = artist;
@@ -178,6 +233,9 @@ public class GameState {
         maxCombo = 0;
         objectCount = 0;
         objectsHit = 0;
+        hit300 = 0;
+        hit100 = 0;
+        hit50 = 0;
         misses = 0;
         unstableRate = -1;
         pp = -1;
@@ -186,6 +244,8 @@ public class GameState {
         playfieldWidth = 512f; playfieldHeight = 384f;
         cursorX = 0; cursorY = 0;
         beatmapName = ""; beatmapArtist = ""; beatmapDifficulty = ""; beatmapMD5 = "";
+        beatmapCreator = ""; beatmapLength = 0; beatmapMaxCombo = 0; bpm = 0;
+        frameTimeMs = 0; fps = 0;
         activeMods = "";
         isKiai = false; isSliderTracking = false; isFlashlight = false;
         isRelax = false; isAutoplay = false; activeObjectCount = 0; breakTimeRemaining = 0;

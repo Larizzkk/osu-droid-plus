@@ -84,6 +84,9 @@
     <string name="plugins_empty_summary">Put .lua plugins in the folder below, then reload.</string>
     <string name="plugins_reload_title">Reload plugins</string>
     <string name="plugins_reload_summary">Rescan plugin folders and apply enabled/disabled changes</string>
+    <string name="plugins_dashboard_title">Open overlay dashboard</string>
+    <string name="plugins_dashboard_summary">Local tosu-compatible server on port 24050 for overlays and OBS</string>
+    <string name="plugins_dashboard_error">Could not open the overlay dashboard</string>
     <string name="plugins_open_folder_title">Open plugins folder</string>
     <string name="plugins_open_folder_summary">Open the folder where .lua plugins are stored</string>
     <string name="plugins_enabled">Enabled</string>

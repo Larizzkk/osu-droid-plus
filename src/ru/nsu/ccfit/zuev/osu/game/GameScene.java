@@ -334,6 +334,7 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
      * If 0, a frame has not been rendered yet.
      */
     private long previousFrameTime;
+    private long lastPluginFrameUptime;
 
     /**
      * The start time of the first object in seconds.
@@ -1304,6 +1305,7 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
 
         stat = new StatisticV2();
         stat.setMod(lastMods);
+        GameState.setActiveMods(lastMods == null ? "" : lastMods.serializeMods(true, false));
         stat.migrateLegacyMods(parsedBeatmap.getDifficulty());
         stat.calculateModScoreMultiplier(parsedBeatmap.getDifficulty());
         // Legacy behaviour: Relax and Autopilot still let the player die (their HP
@@ -1371,6 +1373,7 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         comboWas100 = false;
         comboWasMissed = false;
         previousFrameTime = 0;
+        lastPluginFrameUptime = 0;
 
         metronome = null;
         if ((Config.getMetronomeSwitch() == 1 && GameHelper.isNightCore())
@@ -1557,6 +1560,18 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
             playableBeatmap.getMd5()
         );
         GameState.setObjectCount(pluginObjectCount);
+        GameState.setBeatmapDetails(
+            pluginMetadata.creator,
+            playableBeatmap.getDuration(),
+            playableBeatmap.getMaxCombo()
+        );
+
+        var pluginDifficulty = playableBeatmap.getDifficulty();
+        GameState.setAR(pluginDifficulty.getAR());
+        GameState.setCS(pluginDifficulty.gameplayCS);
+        GameState.setOD(pluginDifficulty.od);
+        GameState.setHP(pluginDifficulty.hp);
+
         PluginManager.getInstance().dispatchBeatmapLoaded(
             pluginMetadata.title,
             pluginMetadata.artist,
@@ -1765,6 +1780,8 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         if (playableBeatmap == null) {
             return;
         }
+
+        syncPluginState();
 
         if (Multiplayer.isMultiplayer)
         {
@@ -2431,6 +2448,73 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         if (postSeekFrameCount > 0) {
             postSeekFrameCount--;
         }
+    }
+
+    /**
+     * Publishes the live gameplay snapshot used by Lua plugins and the local
+     * tosu-compatible overlay server. This is a plain field copy; the game's
+     * scoring and timing code never reads it back.
+     */
+    private void syncPluginState() {
+        if (playableBeatmap == null || stat == null) {
+            return;
+        }
+
+        GameState.setElapsedTime((float) gameplayClock.getCurrentTime());
+        GameState.setScore((int) Math.min(Integer.MAX_VALUE, stat.getTotalScoreWithMultiplier()));
+        GameState.setAccuracy(stat.getAccuracy());
+        GameState.setCombo(stat.getCombo());
+        GameState.setMaxCombo(stat.getScoreMaxCombo());
+        GameState.setMisses(stat.getMisses());
+        GameState.setObjectsHit(Math.max(0, stat.getNotesHit() - stat.getMisses()));
+        GameState.setHit300(stat.getHit300());
+        GameState.setHit100(stat.getHit100());
+        GameState.setHit50(stat.getHit50());
+        GameState.setUnstableRate((float) stat.getUnstableRate());
+        GameState.setPP((float) stat.getPP());
+        GameState.setSpeedMultiplier(GameHelper.getSpeedMultiplier());
+        GameState.setCurrentHp(stat.getHp());
+        GameState.setIsKiai(GameHelper.isKiai());
+        GameState.setIsRelax(GameHelper.isRelax());
+        GameState.setIsAutoplay(GameHelper.isAutoplay() || GameHelper.isAutopilot());
+        GameState.setIsFlashlight(GameHelper.isFlashlight());
+        GameState.setActiveObjectCount(activeObjects != null ? activeObjects.size() : 0);
+        GameState.setBpm((float) playableBeatmap.getControlPoints().timing
+            .controlPointAt(gameplayClock.getCurrentTime()).bpm);
+
+        long now = SystemClock.uptimeMillis();
+        if (lastPluginFrameUptime > 0) {
+            GameState.setFrameTime((now - lastPluginFrameUptime) / 1000f);
+        }
+        lastPluginFrameUptime = now;
+
+        if (cursors != null && cursors.length > 0) {
+            int index = mainCursorId >= 0 && mainCursorId < cursors.length ? mainCursorId : 0;
+            var latestEvent = cursors[index].getLatestNonUpEvent();
+
+            if (latestEvent != null) {
+                GameState.setCursorPosition(latestEvent.position.x, latestEvent.position.y);
+            }
+        }
+
+        PluginManager.getInstance().dispatchCursorUpdate(
+            GameState.getCursorX(),
+            GameState.getCursorY(),
+            (long) (GameState.getElapsedTime() * 1000)
+        );
+    }
+
+    /**
+     * Mirrors a touch pointer's down/up state for plugins. This only publishes
+     * read-only state and never feeds anything back into the game's input.
+     */
+    private void setPluginCursorPressed(int cursorId, boolean pressed) {
+        if (cursorId < 0 || cursorId > 1) {
+            return;
+        }
+        String key = cursorId == 0 ? "m1" : "m2";
+        GameState.setKeyState(key, pressed);
+        PluginManager.getInstance().dispatchKeyDown(key, pressed);
     }
 
     private void updateActiveObjects(float deltaTime) {
@@ -3476,6 +3560,10 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
 
         var cursor = cursors[id];
 
+        if (event.isActionUp()) {
+            setPluginCursorPressed(id, false);
+        }
+
         if (event.isActionDown()) {
             if (cursor.mouseBlocked) {
                 cursor.mouseBlocked = false;
@@ -3513,6 +3601,7 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         }
 
         if (event.isActionDown()) {
+            setPluginCursorPressed(id, true);
 
             if (sprite != null) {
                 sprite.setShowing(true);
@@ -3563,6 +3652,9 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
     }
 
     private void removeAllCursors() {
+        setPluginCursorPressed(0, false);
+        setPluginCursorPressed(1, false);
+
         long currentTime = SystemClock.uptimeMillis();
         float offset = previousFrameTime > 0
                 ? (currentTime - previousFrameTime) * GameHelper.getSpeedMultiplier()
@@ -3640,6 +3732,7 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
 
         gameplayClock.stop();
         paused = true;
+        GameState.setPaused(true);
 
         // Do not leave the GLES2 overlay showing a frozen blurred cursor under
         // the pause menu; the sharp cursor is restored and the blur history is
@@ -3805,6 +3898,7 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
 
         UIEngine.getCurrent().getOverlay().getChildScene().back();
         paused = false;
+        GameState.setPaused(false);
 
         if (isGameOver) {
             quit();

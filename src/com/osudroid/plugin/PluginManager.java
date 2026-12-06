@@ -9,6 +9,7 @@ import org.luaj.vm2.Globals;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
@@ -87,6 +88,10 @@ public class PluginManager {
         }
 
         logToFile("=== Plugin scan complete: " + totalFound + " files found, " + plugins.size() + " loaded ===");
+
+        // Browser overlays use the same folders: Plugins/<name>/overlay/.
+        // The server is read-only and survives plugin reloads.
+        PluginWebServer.ensureStarted(context, internalDir, externalDir);
 
         if (totalFound == 0) {
             logToFile("No plugins found. Place .lua files in:");
@@ -188,17 +193,39 @@ public class PluginManager {
     }
 
     /**
-     * Load all .lua files from a directory.
+     * Load plugins from a directory. Both the legacy loose {@code Name.lua}
+     * layout and the tosu-style folder layout {@code Name/plugin.lua} (or
+     * {@code main.lua}/{@code init.lua}) are supported. Folders may also only
+     * contain an {@code overlay/} browser overlay.
      */
     private int loadPluginsFromDir(Context context, File dir) {
         File[] luaFiles = dir.listFiles((d, name) -> name.endsWith(".lua"));
-        if (luaFiles == null || luaFiles.length == 0) {
+        List<File> pluginFiles = new ArrayList<>();
+
+        if (luaFiles != null) {
+            pluginFiles.addAll(Arrays.asList(luaFiles));
+        }
+
+        File[] folders = dir.listFiles(File::isDirectory);
+        if (folders != null) {
+            for (File folder : folders) {
+                for (String entry : new String[]{"plugin.lua", "main.lua", "init.lua"}) {
+                    File candidate = new File(folder, entry);
+                    if (candidate.isFile()) {
+                        pluginFiles.add(candidate);
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (pluginFiles.isEmpty()) {
             return 0;
         }
 
-        logToFile("Found " + luaFiles.length + " plugin(s) in " + dir.getName());
+        logToFile("Found " + pluginFiles.size() + " plugin(s) in " + dir.getName());
 
-        for (File file : luaFiles) {
+        for (File file : pluginFiles) {
             try {
                 loadSinglePlugin(context, file);
             } catch (Exception e) {
@@ -206,7 +233,7 @@ public class PluginManager {
             }
         }
 
-        return luaFiles.length;
+        return pluginFiles.size();
     }
 
     private void loadSinglePlugin(Context context, File file) {
@@ -334,6 +361,8 @@ public class PluginManager {
         PluginTextManager.destroyAll();
         PluginRectManager.destroy();
         PluginSpriteManager.destroy();
+        PluginTextureManager.destroyAll();
+        PluginSoundManager.destroyAll();
         PluginTimerManager.cancelAll();
         PluginEventHistory.clear();
         PluginEventBus.clear();
@@ -462,6 +491,8 @@ public class PluginManager {
             } catch (Exception e) {
                 Log.e(TAG, "Error unloading plugin: " + plugin.getName(), e);
             }
+            PluginTextureManager.unloadAllForPlugin(plugin.getName());
+            PluginSoundManager.unloadAllForPlugin(plugin.getName());
         }
         plugins.clear();
         discoveredPlugins.clear();

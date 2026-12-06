@@ -210,8 +210,9 @@ dependencies {
     implementation "org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.0"
     implementation 'commons-io:commons-io:2.18.0'
 
-    // Plugin system (Lua)
+    // Plugin system (Lua + local overlay server)
     implementation 'org.luaj:luaj-jse:3.0.1'
+    implementation 'org.nanohttpd:nanohttpd-websocket:2.3.1'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1'
 

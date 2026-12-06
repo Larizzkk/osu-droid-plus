@@ -192,6 +192,31 @@ public class LuaPluginSandbox {
             }
         });
 
+        // === PLUGIN TEXTURES (read-only images from the plugin's own folder) ===
+        globals.set("loadPluginTexture", new OneArgFunction() {
+            public LuaValue call(LuaValue filename) {
+                String key = PluginTextureManager.loadPluginTexture(
+                    ctx, pluginName, filename.tojstring());
+                return key != null ? LuaValue.valueOf(key) : LuaValue.NIL;
+            }
+        });
+        globals.set("unloadPluginTexture", new OneArgFunction() {
+            public LuaValue call(LuaValue key) {
+                return LuaValue.valueOf(PluginTextureManager.unloadPluginTexture(key.tojstring()));
+            }
+        });
+        globals.set("isPluginTextureLoaded", new OneArgFunction() {
+            public LuaValue call(LuaValue key) {
+                return LuaValue.valueOf(PluginTextureManager.isPluginTextureLoaded(key.tojstring()));
+            }
+        });
+        globals.set("playPluginSound", new OneArgFunction() {
+            public LuaValue call(LuaValue filename) {
+                return LuaValue.valueOf(PluginSoundManager.playPluginSound(
+                    ctx, pluginName, filename.tojstring()));
+            }
+        });
+
         // === RECTANGLES (progress bars, panels, gauges) ===
         globals.set("addRect", new VarArgFunction() {
             public Varargs onInvoke(Varargs args) {
@@ -546,6 +571,69 @@ public class LuaPluginSandbox {
             }
         });
 
+        globals.set("getJudgements", new ZeroArgFunction() {
+            public LuaValue call() {
+                LuaTable t = new LuaTable();
+                t.set("300", LuaValue.valueOf(GameState.getHit300()));
+                t.set("100", LuaValue.valueOf(GameState.getHit100()));
+                t.set("50", LuaValue.valueOf(GameState.getHit50()));
+                t.set("miss", LuaValue.valueOf(GameState.getMisses()));
+                return t;
+            }
+        });
+
+        globals.set("getFrameTime", new ZeroArgFunction() {
+            public LuaValue call() { return LuaValue.valueOf(GameState.getFrameTimeMs()); }
+        });
+        globals.set("getFPS", new ZeroArgFunction() {
+            public LuaValue call() { return LuaValue.valueOf(GameState.getFPS()); }
+        });
+        globals.set("getProgress", new ZeroArgFunction() {
+            public LuaValue call() { return LuaValue.valueOf(GameState.getProgress()); }
+        });
+        globals.set("getBPM", new ZeroArgFunction() {
+            public LuaValue call() { return LuaValue.valueOf(GameState.getBPM()); }
+        });
+        globals.set("getBeatmapCreator", new ZeroArgFunction() {
+            public LuaValue call() { return LuaValue.valueOf(GameState.getBeatmapCreator()); }
+        });
+        globals.set("getBeatmapLength", new ZeroArgFunction() {
+            public LuaValue call() { return LuaValue.valueOf(GameState.getBeatmapLength()); }
+        });
+        globals.set("getBeatmapMaxCombo", new ZeroArgFunction() {
+            public LuaValue call() { return LuaValue.valueOf(GameState.getBeatmapMaxCombo()); }
+        });
+        globals.set("getBeatmapMD5", new ZeroArgFunction() {
+            public LuaValue call() { return LuaValue.valueOf(GameState.getBeatmapMD5()); }
+        });
+        globals.set("getBreakTimeRemaining", new ZeroArgFunction() {
+            public LuaValue call() { return LuaValue.valueOf(GameState.getBreakTimeRemaining()); }
+        });
+        globals.set("isBreak", new ZeroArgFunction() {
+            public LuaValue call() { return LuaValue.valueOf(GameState.getBreakTimeRemaining() > 0); }
+        });
+
+        globals.set("getBeatmapInfo", new ZeroArgFunction() {
+            public LuaValue call() {
+                LuaTable t = new LuaTable();
+                t.set("title", LuaValue.valueOf(GameState.getBeatmapName()));
+                t.set("artist", LuaValue.valueOf(GameState.getBeatmapArtist()));
+                t.set("creator", LuaValue.valueOf(GameState.getBeatmapCreator()));
+                t.set("difficulty", LuaValue.valueOf(GameState.getBeatmapDifficulty()));
+                t.set("md5", LuaValue.valueOf(GameState.getBeatmapMD5()));
+                t.set("objectCount", LuaValue.valueOf(GameState.getObjectCount()));
+                t.set("maxCombo", LuaValue.valueOf(GameState.getBeatmapMaxCombo()));
+                t.set("length", LuaValue.valueOf(GameState.getBeatmapLength()));
+                t.set("bpm", LuaValue.valueOf(GameState.getBPM()));
+                t.set("ar", LuaValue.valueOf(GameState.getAR()));
+                t.set("cs", LuaValue.valueOf(GameState.getCS()));
+                t.set("od", LuaValue.valueOf(GameState.getOD()));
+                t.set("hp", LuaValue.valueOf(GameState.getHP()));
+                t.set("mods", LuaValue.valueOf(GameState.getActiveMods()));
+                return t;
+            }
+        });
+
         globals.set("getTimingErrors", new ZeroArgFunction() {
             public LuaValue call() {
                 float[] errors = PluginEventHistory.getTimingErrors();
@@ -639,7 +727,38 @@ public class LuaPluginSandbox {
             }
         });
 
-        // === MISSING TEXT APIs ===
+        // === TEXT LAYOUT / EFFECTS ===
+        globals.set("getTextWidth", new OneArgFunction() {
+            public LuaValue call(LuaValue handle) {
+                return LuaValue.valueOf(PluginTextManager.getTextWidth(handle.toint()));
+            }
+        });
+        globals.set("getTextHeight", new OneArgFunction() {
+            public LuaValue call(LuaValue handle) {
+                return LuaValue.valueOf(PluginTextManager.getTextHeight(handle.toint()));
+            }
+        });
+        globals.set("setTextRotation", new VarArgFunction() {
+            public Varargs onInvoke(Varargs args) {
+                PluginTextManager.setTextRotation(args.arg(1).toint(),
+                    (float) args.arg(2).todouble());
+                return LuaValue.NIL;
+            }
+        });
+        globals.set("setTextScale", new VarArgFunction() {
+            public Varargs onInvoke(Varargs args) {
+                PluginTextManager.setTextScale(args.arg(1).toint(),
+                    (float) args.arg(2).todouble());
+                return LuaValue.NIL;
+            }
+        });
+        globals.set("setTextZIndex", new VarArgFunction() {
+            public Varargs onInvoke(Varargs args) {
+                PluginTextManager.setTextZIndex(args.arg(1).toint(), args.arg(2).toint());
+                return LuaValue.NIL;
+            }
+        });
+
         globals.set("setTextVisible", new VarArgFunction() {
             public Varargs onInvoke(Varargs args) {
                 PluginTextManager.setTextVisible(args.arg(1).toint(),

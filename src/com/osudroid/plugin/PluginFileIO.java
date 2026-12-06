@@ -39,6 +39,20 @@ public final class PluginFileIO {
         return dir;
     }
 
+    /**
+     * Resolves a file inside the plugin's own data directory. Used by the
+     * texture/sound loaders so a plugin can never point the game at an
+     * arbitrary path outside its sandbox.
+     */
+    public static File getReadableFile(Context context, String pluginName, String filename) {
+        try {
+            File file = resolve(context, pluginName, filename);
+            return file != null && file.isFile() ? file : null;
+        } catch (IOException e) {
+            return null;
+        }
+    }
+
     private static File resolve(Context context, String pluginName, String filename) throws IOException {
         if (filename == null || filename.isEmpty() || filename.length() > 200) {
             return null;

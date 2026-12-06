@@ -590,6 +590,19 @@ class SettingsFragment : SettingsFragment() {
             true
         }
 
+        findPreference<Preference>("openPluginsDashboard")?.apply {
+            summary = "http://127.0.0.1:${com.osudroid.plugin.PluginWebServer.PORT}/"
+            setOnPreferenceClickListener {
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(summary.toString())))
+                } catch (e: Exception) {
+                    Log.w("SettingsFragment", "Failed to open overlay dashboard", e)
+                    ToastLogger.showText(R.string.plugins_dashboard_error, false)
+                }
+                true
+            }
+        }
+
         findPreference<Preference>("openPluginsFolder")?.apply {
             val pluginDir = pluginManager.getExternalPluginDir(context)
             if (pluginDir != null) {
