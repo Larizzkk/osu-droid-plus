@@ -83,6 +83,7 @@ public class Config {
         keepBackgroundAspectRatio,
         noChangeDimInBreaks,
         dimHitObjects,
+        hideHitObjectNumbers,
         forceMaxRefreshRate,
         shiftPitchInRateChange,
         cheatAimAssist,
@@ -194,6 +195,7 @@ public class Config {
         keepBackgroundAspectRatio = prefs.getBoolean("keepBackgroundAspectRatio", false);
         noChangeDimInBreaks = prefs.getBoolean("noChangeDimInBreaks", false);
         dimHitObjects = prefs.getBoolean("dimHitObjects", true);
+        hideHitObjectNumbers = prefs.getBoolean("hideHitObjectNumbers", false);
         parallaxEnabled = prefs.getBoolean("parallaxEnabled", false);
         forceMaxRefreshRate = prefs.getBoolean("forceMaxRefreshRate", false);
         frameLimiter = parseFrameLimiter(prefs.getString("frameLimiter", String.valueOf(FRAME_LIMITER_VSYNC)));
@@ -910,6 +912,13 @@ public class Config {
 
     public static boolean isDimHitObjects() {
         return dimHitObjects;
+    }
+
+    /**
+     * Whether combo numbers are hidden on hit circles and slider heads.
+     */
+    public static boolean isHideHitObjectNumbers() {
+        return hideHitObjectNumbers;
     }
 
     /**

@@ -79,6 +79,7 @@ class NumberedCirclePiece(circleTexture: String, overlayTexture: String) : Circl
         it.origin = Anchor.Center
         it.anchor = Anchor.Center
         it.spacing = -OsuSkin.get().hitCircleOverlap
+        it.alpha = if (Config.isHideHitObjectNumbers()) 0f else 1f
 
         attachChild(it)
     }
@@ -100,7 +101,7 @@ class NumberedCirclePiece(circleTexture: String, overlayTexture: String) : Circl
     }
 
     fun showNumber() {
-        number.alpha = 1f
+        number.alpha = if (Config.isHideHitObjectNumbers()) 0f else 1f
     }
 
     fun hideNumber() {
