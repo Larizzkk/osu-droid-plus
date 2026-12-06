@@ -2,8 +2,13 @@ package com.osudroid.ui.v2.hud.elements
 
 import android.opengl.GLES20
 import com.osudroid.multiplayer.Multiplayer
+import kotlin.math.min
 import com.osudroid.ui.v2.hud.HUDElement
+import org.anddev.andengine.entity.modifier.DelayModifier
+import org.anddev.andengine.entity.modifier.MoveYModifier
+import org.anddev.andengine.entity.modifier.SequenceEntityModifier
 import org.anddev.andengine.entity.sprite.Sprite
+import org.anddev.andengine.util.modifier.ease.EaseCubicOut
 import org.anddev.andengine.entity.text.ChangeableText
 import ru.nsu.ccfit.zuev.osu.GlobalManager
 import ru.nsu.ccfit.zuev.osu.ResourceManager
@@ -18,6 +23,12 @@ class HUDLeaderboard : HUDElement() {
     private var playerSprite: BoardItem? = null
 
     private var lastTimeDataChange = 0L
+
+    /** Whether the last rank change was an ascent, used for the server-style green flash. */
+    private var playerRising = false
+
+    /** Row positions before the last invalidation, for the server-style slide animation. */
+    private val previousPositions = HashMap<String, Float>()
 
 
     private val stats: StatisticV2 = GlobalManager.getInstance().gameScene.stat
@@ -78,12 +89,20 @@ class HUDLeaderboard : HUDElement() {
             when {
                 // Flash the colour only: interpolating alpha made the row jump to full
                 // opacity for the duration of the flash.
-                elapsed < 1 -> setColor(
-                    1 + (r - 1) * elapsed,
-                    1 + (g - 1) * elapsed,
-                    1 + (b - 1) * elapsed,
-                    a
-                )
+                // Server-side rank animation: a player who climbed flashes green
+                // (rank-row-flash/rank-cell-flash) while the row slides into place.
+                elapsed < 1 -> {
+                    val flashR = if (playerRising) 0.24f else 1f
+                    val flashG = if (playerRising) 0.86f else 1f
+                    val flashB = if (playerRising) 0.59f else 1f
+
+                    setColor(
+                        r + (flashR - r) * (1 - elapsed),
+                        g + (flashG - g) * (1 - elapsed),
+                        b + (flashB - b) * (1 - elapsed),
+                        a
+                    )
+                }
 
                 else -> setColor(r, g, b, a)
             }
@@ -163,7 +182,7 @@ class HUDLeaderboard : HUDElement() {
                     // first sprite will always be shown so that's why the bound index is exclusive.
                     sprite.isVisible = i == 0 || i == playerPosition || isInBounds
 
-                    sprite.setPosition(0f, when {
+                    val targetY = when {
 
                         // First always on top
                         i == 0 -> 0f
@@ -177,7 +196,22 @@ class HUDLeaderboard : HUDElement() {
 
                         // Placing sprites respectively from maxY accounting for first sprite
                         else -> maxY - SPRITE_HEIGHT * (playerPosition - i)
-                    })
+                    }
+
+                    val key = rowKey((sprite as BoardItem).data)
+                    val previousY = previousPositions.remove(key)
+
+                    if (previousY != null && isInvalidated && kotlin.math.abs(previousY - targetY) >= 1f) {
+                        sprite.setPosition(0f, previousY)
+                        sprite.registerEntityModifier(
+                            SequenceEntityModifier(
+                                DelayModifier(min(i * 0.014f, 0.18f)),
+                                MoveYModifier(0.68f, previousY, targetY, EaseCubicOut.getInstance())
+                            )
+                        )
+                    } else {
+                        sprite.setPosition(0f, targetY)
+                    }
                     i++
                 }
             }
@@ -186,6 +220,16 @@ class HUDLeaderboard : HUDElement() {
 
 
     private fun invalidate(items: List<ScoreBoardItem>?) {
+
+        // Capture the old rows before detaching so each row can slide from its
+        // previous table slot, like the server's data-prev-rank animation.
+        previousPositions.clear()
+        for (i in 0 until childCount) {
+            val sprite = getChild(i) as? BoardItem
+            if (sprite != null) {
+                previousPositions[rowKey(sprite.data)] = sprite.y
+            }
+        }
 
         detachChildren()
 
@@ -249,6 +293,7 @@ class HUDLeaderboard : HUDElement() {
 
                 if (previousSprite != null && previousSprite.data.rank != it.rank) {
                     lastTimeDataChange = System.currentTimeMillis()
+                    playerRising = it.rank < previousSprite.data.rank
                 }
 
                 // Determining if the player 'isAlive' was changed from the last time the leaderboard was invalidated,
@@ -357,6 +402,9 @@ class HUDLeaderboard : HUDElement() {
             }
         }
     }
+
+
+    private fun rowKey(item: ScoreBoardItem) = item.userName + "|" + item.scoreId
 
 
     companion object {
