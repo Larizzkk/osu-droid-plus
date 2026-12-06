@@ -28,6 +28,8 @@ public final class CursorMotionBlur extends Entity {
     /** Path samples over the exposure. Must match CursorBlurOverlay.BLUR_SAMPLES. */
     private static final int BLUR_SAMPLES = 24;
     private static final int HISTORY_CAPACITY = 512;
+    /** Synthetic path density, independent of the game's render rate. */
+    private static final long SMOOTH_INTERVAL_NANOS = 1_000_000_000L / 120L;
 
     /** Safety cap only for pathological flicks; normal blur is physical. */
     private static final float MAX_BLUR_PX = 512f;
@@ -169,8 +171,8 @@ public final class CursorMotionBlur extends Entity {
             return;
         }
 
+        appendSmoothHistory(x, y, now, dt);
         lastTimeNanos = now;
-        appendHistory(x, y, now);
         trimHistory(now);
 
         // The future half uses the newest real segment, not an average across
@@ -415,6 +417,70 @@ public final class CursorMotionBlur extends Entity {
             }
             newer = older;
         }
+    }
+
+    /**
+     * Adds the current position and fills the gap since the previous game frame
+     * with 120 Hz samples of a Catmull-Rom curve. Without this, a 30/60 FPS
+     * frame only contributes one or two points to a 25 ms shutter, so the blur
+     * visibly changes shape when the frame limiter changes. The synthetic
+     * samples are only path history; hit timing and cursor position are never
+     * modified.
+     */
+    private void appendSmoothHistory(float x, float y, long now, float dt) {
+        if (historyCount == 0 || dt * 1.0e9f >= 150_000_000f) {
+            appendHistory(x, y, now);
+            return;
+        }
+
+        final int previous = historyHead;
+        final long previousTime = historyTime[previous];
+        final long gap = now - previousTime;
+
+        if (gap <= SMOOTH_INTERVAL_NANOS) {
+            appendHistory(x, y, now);
+            return;
+        }
+
+        final int older = historyCount >= 2
+            ? (previous - 1 + HISTORY_CAPACITY) % HISTORY_CAPACITY
+            : previous;
+
+        final float p0x = historyX[older];
+        final float p0y = historyY[older];
+        final float p1x = historyX[previous];
+        final float p1y = historyY[previous];
+        final float p2x = x;
+        final float p2y = y;
+        // The future point is unknown; continue the newest segment so the curve
+        // does not flatten at the end of the frame.
+        final float p3x = x + (x - p1x);
+        final float p3y = y + (y - p1y);
+
+        for (long sampleTime = previousTime + SMOOTH_INTERVAL_NANOS;
+             sampleTime < now;
+             sampleTime += SMOOTH_INTERVAL_NANOS) {
+            final float t = (sampleTime - previousTime) / (float) gap;
+            final float t2 = t * t;
+            final float t3 = t2 * t;
+
+            final float sx = 0.5f * (
+                2f * p1x
+                + (-p0x + p2x) * t
+                + (2f * p0x - 5f * p1x + 4f * p2x - p3x) * t2
+                + (-p0x + 3f * p1x - 3f * p2x + p3x) * t3
+            );
+            final float sy = 0.5f * (
+                2f * p1y
+                + (-p0y + p2y) * t
+                + (2f * p0y - 5f * p1y + 4f * p2y - p3y) * t2
+                + (-p0y + 3f * p1y - 3f * p2y + p3y) * t3
+            );
+
+            appendHistory(sx, sy, sampleTime);
+        }
+
+        appendHistory(x, y, now);
     }
 
     private void appendHistory(float x, float y, long time) {
