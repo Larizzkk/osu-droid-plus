@@ -16,6 +16,7 @@ public abstract class SkinReader {
     protected abstract void loadCursor();
     protected abstract void loadFonts();
     protected abstract void loadTheme();
+    protected abstract void loadKeyOverlay();
     protected void putLayout(String name, SkinLayout layout) {
         OsuSkin.get().layoutData.put(name, layout);
     }

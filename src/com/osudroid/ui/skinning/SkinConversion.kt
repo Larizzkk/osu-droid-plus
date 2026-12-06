@@ -153,6 +153,17 @@ fun convertToJson(ini: IniReader) = JSONObject().apply {
             put("y", -16)
         })
     })
+
+    // Key counter. Only keys present in the INI are emitted, so an absent section does not
+    // overwrite the client defaults when this JSON is merged into an existing skin.json.
+    put("KeyOverlay", JSONObject().apply {
+        ini.get<Boolean>("KeyOverlay", "ShowBackground")?.also { put("showBackground", it) }
+        ini.get<Number>("KeyOverlay", "BackgroundAlpha")?.also { put("backgroundAlpha", it.toFloat()) }
+        ini.get<Boolean>("KeyOverlay", "ShowCount")?.also { put("showCount", it) }
+        ini.get<Number>("KeyOverlay", "KeySpacing")?.also { put("keySpacing", it.toFloat()) }
+        ini.get<Number>("KeyOverlay", "PressedScale")?.also { put("pressedScale", it.toFloat()) }
+        convertToHex(ini["KeyOverlay", "PressedColor"])?.also { put("pressedColor", it) }
+    })
 }
 
 

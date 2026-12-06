@@ -24,6 +24,7 @@ public class SkinJsonReader extends SkinReader {
     private JSONObject currentCursorData;
     private JSONObject currentFontsData;
     private JSONObject currentThemeData;
+    private JSONObject currentKeyOverlayData;
 
     private SkinJsonReader() {
 
@@ -76,6 +77,10 @@ public class SkinJsonReader extends SkinReader {
         load("Theme", currentData, (c) -> {
             currentThemeData = c;
             loadTheme();
+        });
+        load("KeyOverlay", currentData, (c) -> {
+            currentKeyOverlayData = c;
+            loadKeyOverlay();
         });
     }
 
@@ -192,6 +197,18 @@ public class SkinJsonReader extends SkinReader {
             new Color4(currentThemeData.optString("accentColor", "#C2CAFF"), HexComposition.RRGGBB);
 
         Theme.Companion.setCurrent(new Theme(accentColor));
+    }
+
+    @Override
+    protected void loadKeyOverlay() {
+        OsuSkin skin = OsuSkin.get();
+        JSONObject data = currentKeyOverlayData;
+        skin.keyOverlayShowBackground.setFromJson(data);
+        skin.keyOverlayBackgroundAlpha.setFromJson(data);
+        skin.keyOverlayShowCount.setFromJson(data);
+        skin.keyOverlayKeySpacing.setFromJson(data);
+        skin.keyOverlayPressedScale.setFromJson(data);
+        skin.keyOverlayPressedColor.setFromJson(data);
     }
 
     public void load(String tag, @NonNull JSONObject data, Consumer<JSONObject> consumer) {

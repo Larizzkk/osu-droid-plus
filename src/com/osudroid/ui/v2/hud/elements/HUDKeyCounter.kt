@@ -1,13 +1,18 @@
 package com.osudroid.ui.v2.hud.elements
 
+import com.edlplan.framework.easing.Easing
 import com.osudroid.ui.v2.SpriteFont
+import com.osudroid.ui.v2.hud.HUDElement
 import com.reco1l.andengine.Anchor
-import com.reco1l.andengine.container.UILinearContainer
-import com.reco1l.andengine.container.UIContainer
 import com.reco1l.andengine.container.Orientation
+import com.reco1l.andengine.container.UIContainer
+import com.reco1l.andengine.component.transformedHeight
+import com.reco1l.andengine.component.transformedWidth
+import com.reco1l.andengine.container.UILinearContainer
 import com.reco1l.andengine.sprite.UISprite
 import com.reco1l.framework.Color4
-import com.osudroid.ui.v2.hud.HUDElement
+import com.reco1l.framework.HexComposition
+import org.json.JSONObject
 import ru.nsu.ccfit.zuev.osu.ResourceManager
 import ru.nsu.ccfit.zuev.osu.game.GameHelper
 import ru.nsu.ccfit.zuev.osu.game.GameScene
@@ -15,12 +20,13 @@ import ru.nsu.ccfit.zuev.osu.scoring.StatisticV2
 import ru.nsu.ccfit.zuev.skins.OsuSkin
 
 /**
- * Key counter similar to the one used by osu-droid-spectator: one box per finger
- * (gameplay cursor), showing the amount of presses and lighting up while held.
+ * Key counter modelled after the osu!stable key overlay: a vertical strip with the
+ * `inputoverlay-background` plate, one `inputoverlay-key` per finger and the press
+ * count. All visual parameters are persisted per-element in `skin.json`.
  *
- * The box texture is the standard `inputoverlay-key` skin element — a custom skin
- * providing that file overrides it, otherwise the bundled default asset is used.
- * The press count is drawn with the skin's score digits (like other HUD counters).
+ * The press animation follows stable too: the key scales down to 80% and flashes
+ * yellow/pink for 160 ms (and stays highlighted while held). Autoplay and Relax
+ * still synthesize presses from judgements because they never touch the screen.
  */
 class HUDKeyCounter : HUDElement() {
 
@@ -30,51 +36,107 @@ class HUDKeyCounter : HUDElement() {
     /** Previous pressed state per cursor, to detect press transitions. */
     private val lastPressed = mutableMapOf<Int, Boolean>()
 
-    /**
-     * Whether the counter must be driven by gameplay hits instead of touches.
-     * Autoplay never touches the screen and Relax auto-hits without taps, so like
-     * osu!stable (whose autoplay/relax playback feeds real key presses into the key
-     * overlay) we synthesize presses from the hits themselves.
-     */
     private val isSimulated
         get() = GameHelper.isAutoplay() || GameHelper.isRelax()
 
-    /** Last known gameplay time in seconds, used to time simulated presses. */
     private var gameplayTime = 0f
 
-    /** Simulated box -> time at which its press ends. */
     private val simulatedReleases = mutableMapOf<KeyBox, Float>()
 
-    /**
-     * Box held by an autoplay/relax slider or spinner hold, if any. Unlike the
-     * short flash presses, this stays lit from slider head to slider end (and
-     * spinner start to spinner end).
-     */
     private var heldBox: KeyBox? = null
-
-    /** Gameplay time at which the active hold releases; NaN while no end was requested. */
     private var holdReleaseAt = Float.NaN
 
-    /** Alternates between the first two boxes the way stable alternates K1/K2. */
     private var simulatedToggle = false
-
-    /** Time of the last simulated press, to throttle dense judgement streams. */
     private var lastSimulatedPressAt = Float.NEGATIVE_INFINITY
 
 
-    /** Keys are stacked vertically, one per finger, like in osu-droid-spectator. */
+    //region Settings
+
+    // Defaults come from the skin (skin.ini [KeyOverlay] / skin.json "KeyOverlay") and can be
+    // overridden per element by the HUD editor settings.
+    private var showBackground = OsuSkin.get().isKeyOverlayShowBackground()
+    private var backgroundAlpha = OsuSkin.get().keyOverlayBackgroundAlpha
+    private var showCount = OsuSkin.get().isKeyOverlayShowCount()
+    private var keySpacing = OsuSkin.get().keyOverlayKeySpacing
+    private var pressedScale = OsuSkin.get().keyOverlayPressedScale
+    private var pressedColor = OsuSkin.get().keyOverlayPressedColor ?: Color4(0xFFFFDE00)
+
+    //endregion
+
+
+    private val keyBackground = UISprite(ResourceManager.getInstance().getTexture(BACKGROUND_TEXTURE)).apply {
+        anchor = Anchor.Center
+        origin = Anchor.Center
+        rotation = 90f
+        alpha = backgroundAlpha
+    }
+
     private val container = UILinearContainer().apply {
         orientation = Orientation.Vertical
-        spacing = KEY_SPACING
+        spacing = keySpacing
+        anchor = Anchor.Center
+        origin = Anchor.Center
     }
 
 
     init {
+        attachChild(keyBackground)
         attachChild(container)
 
-        // Keep at least the first key visible so the element is shown in the HUD
-        // editor and before any finger has touched the screen.
+        // Keep at least the first key visible before any finger touched the screen.
         getOrCreateBox(0)
+    }
+
+
+    //region Settings persistence
+
+    override fun getSettings() = JSONObject().apply {
+        put("showBackground", showBackground)
+        put("backgroundAlpha", backgroundAlpha.toDouble())
+        put("showCount", showCount)
+        put("keySpacing", keySpacing.toDouble())
+        put("pressedScale", pressedScale.toDouble())
+        put("pressedColor", String.format("#%08X", pressedColor.toInt()))
+    }
+
+    override fun setSettings(settings: JSONObject?) {
+        if (settings == null) {
+            return
+        }
+
+        showBackground = settings.optBoolean("showBackground", showBackground)
+        backgroundAlpha = settings.optDouble("backgroundAlpha", backgroundAlpha.toDouble()).toFloat()
+        showCount = settings.optBoolean("showCount", showCount)
+        keySpacing = settings.optDouble("keySpacing", keySpacing.toDouble()).toFloat()
+        pressedScale = settings.optDouble("pressedScale", pressedScale.toDouble()).toFloat()
+
+        settings.optString("pressedColor", "")
+            .takeIf { it.isNotEmpty() }
+            ?.let { value ->
+                runCatching { Color4(value, HexComposition.AARRGGBB) }.onSuccess { pressedColor = it }
+            }
+
+        container.spacing = keySpacing
+        keyBackground.alpha = backgroundAlpha
+        boxes.values.forEach(KeyBox::refresh)
+        refreshBackground()
+    }
+
+    //endregion
+
+
+    override fun setEditMode(value: Boolean) {
+        super.setEditMode(value)
+
+        // The editor must show the whole overlay, even the parts disabled in the settings.
+        boxes.values.forEach(KeyBox::refresh)
+        refreshBackground()
+    }
+
+
+    override fun onManagedUpdate(deltaTimeSec: Float) {
+        super.onManagedUpdate(deltaTimeSec)
+        refreshBackground()
     }
 
 
@@ -92,7 +154,6 @@ class HUDKeyCounter : HUDElement() {
                 holdReleaseAt = Float.NaN
             }
 
-            // Stable-style simulated presses: release the boxes whose flash elapsed.
             if (simulatedReleases.isNotEmpty()) {
                 val iterator = simulatedReleases.entries.iterator()
 
@@ -126,16 +187,10 @@ class HUDKeyCounter : HUDElement() {
             return
         }
 
-        // While a slider/spinner hold is active the key is down: slider ticks and
-        // the spinner's final judgement must neither add presses nor release it.
         if (heldBox != null) {
             return
         }
 
-        // Judged objects arrive through onCircleHit/onSliderHit/onSpinnerHit, which
-        // autoplay DOES drive (its hit path skips registerAccuracy entirely — the
-        // auto branch in GameplayHitCircle never calls it, so key presses fed from
-        // onAccuracyRegister never fired under autoplay).
         if (gameplayTime - lastSimulatedPressAt < MIN_SIMULATED_PRESS_INTERVAL) {
             return
         }
@@ -155,9 +210,6 @@ class HUDKeyCounter : HUDElement() {
         }
 
         if (heldBox != null) {
-            // Either the object repeats its start event, or the previous object's
-            // release was scheduled this frame but not applied yet (objects back to
-            // back). Either way the key stays continuously lit: drop the release.
             holdReleaseAt = Float.NaN
             return
         }
@@ -167,7 +219,6 @@ class HUDKeyCounter : HUDElement() {
 
         box.increment()
         box.setPressed(true)
-        // The hold supersedes any pending flash release of the same box.
         simulatedReleases.remove(box)
 
         heldBox = box
@@ -179,16 +230,12 @@ class HUDKeyCounter : HUDElement() {
             return
         }
 
-        // Scheduling instead of releasing now keeps the box lit through the object's
-        // final judgement (the classic spinner ends in onSpinnerEnd, then
-        // onSpinnerHit runs), which must see the hold as active.
         if (heldBox != null && holdReleaseAt.isNaN()) {
             holdReleaseAt = gameplayTime
         }
     }
 
     override fun onSeek() {
-        // Counts are built from live presses, they cannot be restored after a seek.
         boxes.values.forEach(KeyBox::resetCount)
         lastPressed.clear()
 
@@ -201,21 +248,39 @@ class HUDKeyCounter : HUDElement() {
 
 
     /**
-     * At most [MAX_KEYS] buttons are ever shown: extra fingers (and extra
-     * simulated keys) do not create new boxes.
+     * The background is rotated 90 degrees, so before rotation its width covers the
+     * column height and its height covers the column width. Both the container and the
+     * plate are centred on the element, so no extra offset is applied.
      */
+    private fun refreshBackground() {
+        val width = container.transformedWidth
+        val height = container.transformedHeight
+
+        if (width <= 0f || height <= 0f) {
+            keyBackground.isVisible = false
+            return
+        }
+
+        // danser scales the plate length by 1.05, its width is 53 px for 46 px keys.
+        keyBackground.setSize(height * 1.05f, width * (PLATE_WIDTH / KEY_SIZE))
+        keyBackground.x = 0f
+        keyBackground.y = 0f
+        keyBackground.isVisible = showBackground || isInEditMode
+    }
+
+
     private fun getOrCreateBox(index: Int): KeyBox? {
         if (index >= MAX_KEYS) {
             return null
         }
 
         return boxes.getOrPut(index) {
-            KeyBox().also(container::attachChild)
+            KeyBox(index).also(container::attachChild)
         }
     }
 
 
-    private inner class KeyBox : UIContainer() {
+    private inner class KeyBox(private val index: Int) : UIContainer() {
 
         private val keySprite = UISprite(ResourceManager.getInstance().getTexture(KEY_TEXTURE))
 
@@ -224,7 +289,6 @@ class HUDKeyCounter : HUDElement() {
             color = Color4.Black
             setTextureScale(COUNT_TEXT_SCALE)
 
-            // Centers the count within the key box.
             anchor = Anchor.Center
             origin = Anchor.Center
         }
@@ -237,6 +301,8 @@ class HUDKeyCounter : HUDElement() {
             attachChild(keySprite)
             attachChild(countText)
 
+            // The press animation scales the whole box, so the count moves together with the key.
+            setScaleCenter(0.5f, 0.5f)
             setSize(keySprite.width, keySprite.height)
             refresh()
         }
@@ -246,10 +312,18 @@ class HUDKeyCounter : HUDElement() {
         }
 
         fun setPressed(value: Boolean) {
-            if (isPressed != value) {
-                isPressed = value
-                refresh()
+            if (isPressed == value) {
+                return
             }
+
+            isPressed = value
+            refresh()
+
+            clearEntityModifiers()
+            scaleTo(if (value) pressedScale else 1f, PRESS_ANIMATION_DURATION, Easing.OutQuad)
+
+            keySprite.clearEntityModifiers()
+            keySprite.colorTo(if (value) pressedColor else Color4.White, PRESS_ANIMATION_DURATION)
         }
 
         fun resetCount() {
@@ -258,37 +332,30 @@ class HUDKeyCounter : HUDElement() {
             setPressed(false)
         }
 
-        private fun refresh() {
-            keySprite.color = if (isPressed) PRESSED_COLOR else Color4.White
+        fun refresh() {
+            keySprite.color = if (isPressed) pressedColor else Color4.White
+
+            // The editor shows the count even when it is disabled in the settings.
+            countText.isVisible = showCount || isInEditMode
+            setSize(keySprite.width, keySprite.height)
         }
     }
 
 
     companion object {
-        /**
-         * The standard osu! key counter texture, overridable by a skin.
-         */
+        private const val BACKGROUND_TEXTURE = "inputoverlay-background"
         private const val KEY_TEXTURE = "inputoverlay-key"
 
         private const val COUNT_TEXT_SCALE = 0.5f
 
-        private const val KEY_SPACING = 6f
+        private const val KEY_SIZE = 46f
+        private const val PLATE_WIDTH = 53f
 
-        /** Hard cap on how many key buttons the element ever shows. */
-        private const val MAX_KEYS = 3
+        private const val MAX_KEYS = 4
 
-        /** How long a synthesized autoplay/relax press stays lit (seconds). */
+        private const val PRESS_ANIMATION_DURATION = 0.16f
+
         private const val SIMULATED_PRESS_DURATION = 0.06f
-
-        /**
-         * Minimum gap between synthesized presses: slider ticks/spinner rotations
-         * report through the same path and would otherwise spin the counter.
-         */
         private const val MIN_SIMULATED_PRESS_INTERVAL = 0.05f
-
-        /**
-         * Matches the highlight color osu-droid-spectator uses for held keys.
-         */
-        private val PRESSED_COLOR = Color4(0xFFFFEE00)
     }
 }

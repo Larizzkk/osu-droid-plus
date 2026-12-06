@@ -57,6 +57,14 @@ public class OsuSkin {
     protected final StringSkinData comboPrefix = new StringSkinData("comboPrefix", "score");
     protected final FloatSkinData comboOverlap = new FloatSkinData("comboOverlap", 0);
 
+    // Key counter (skin.ini [KeyOverlay] / skin.json "KeyOverlay")
+    protected final BooleanSkinData keyOverlayShowBackground = new BooleanSkinData("showBackground", true);
+    protected final FloatSkinData keyOverlayBackgroundAlpha = new FloatSkinData("backgroundAlpha", 0.9f);
+    protected final BooleanSkinData keyOverlayShowCount = new BooleanSkinData("showCount", true);
+    protected final FloatSkinData keyOverlayKeySpacing = new FloatSkinData("keySpacing", 1.2f);
+    protected final FloatSkinData keyOverlayPressedScale = new FloatSkinData("pressedScale", 0.8f);
+    protected final ColorSkinData keyOverlayPressedColor = new ColorSkinData("pressedColor", new Color4("#FFDE00", HexComposition.RRGGBB));
+
     protected final HashMap<String, SkinLayout> layoutData = new HashMap<>();
     protected final HashMap<String, Color4> colorData = new HashMap<>();
 
@@ -208,6 +216,31 @@ public class OsuSkin {
 
     public boolean isSpinnerFrequencyModulate() {
         return spinnerFrequencyModulate.getCurrentValue();
+    }
+
+    public boolean isKeyOverlayShowBackground() {
+        return keyOverlayShowBackground.getCurrentValue();
+    }
+
+    public float getKeyOverlayBackgroundAlpha() {
+        return keyOverlayBackgroundAlpha.getCurrentValue();
+    }
+
+    public boolean isKeyOverlayShowCount() {
+        return keyOverlayShowCount.getCurrentValue();
+    }
+
+    public float getKeyOverlayKeySpacing() {
+        return keyOverlayKeySpacing.getCurrentValue();
+    }
+
+    public float getKeyOverlayPressedScale() {
+        return keyOverlayPressedScale.getCurrentValue();
+    }
+
+    @Nullable
+    public Color4 getKeyOverlayPressedColor() {
+        return keyOverlayPressedColor.getCurrentValue();
     }
 
     public void reset() {
