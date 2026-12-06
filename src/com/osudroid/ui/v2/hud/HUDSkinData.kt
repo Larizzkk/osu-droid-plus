@@ -10,6 +10,7 @@ import com.osudroid.ui.v2.hud.elements.HUDHitErrorMeter
 import com.osudroid.ui.v2.hud.elements.HUDKeyCounter
 import com.osudroid.ui.v2.hud.elements.HUDPieSongProgress
 import com.osudroid.ui.v2.hud.elements.HUDScoreCounter
+import com.osudroid.ui.v2.hud.elements.HUDStrainGraph
 import com.osudroid.ui.v2.hud.elements.HUDUnstableRateCounter
 import com.reco1l.andengine.Anchor
 import com.reco1l.framework.math.Vec2
@@ -99,6 +100,12 @@ data class HUDSkinData(val elements: List<HUDElementSkinData>) {
                     anchor = Anchor.BottomRight,
                     origin = Anchor.BottomRight,
                     position = Vec2(-10f, -100f)
+                ),
+                HUDElementSkinData(
+                    type = HUDStrainGraph::class,
+                    anchor = Anchor.BottomLeft,
+                    origin = Anchor.BottomLeft,
+                    position = Vec2(10f, -120f)
                 )
             )
         )
@@ -114,6 +121,7 @@ data class HUDSkinData(val elements: List<HUDElementSkinData>) {
                     put("anchor", Anchor.getName(it.anchor))
                     put("origin", Anchor.getName(it.origin))
                     put("scale", it.scale)
+                    it.settings?.let { settings -> put("settings", settings) }
                 })
             }
         }
@@ -133,6 +141,7 @@ data class HUDSkinData(val elements: List<HUDElementSkinData>) {
                     anchor = Anchor.getFromName(element.optString("anchor", "Center")),
                     origin = Anchor.getFromName(element.optString("origin", "Center")),
                     scale = element.optDouble("scale", 1.0).toFloat(),
+                    settings = element.optJSONObject("settings"),
                 )
             }.filterNotNull()
         )
@@ -167,5 +176,11 @@ data class HUDElementSkinData(
     /**
      * The scale applied to the element.
      */
-    val scale: Float = 1f
+    val scale: Float = 1f,
+
+    /**
+     * Element-specific settings persisted in the skin JSON. Elements opt in by
+     * overriding [HUDElement.getSettings] and [HUDElement.setSettings].
+     */
+    val settings: JSONObject? = null
 )

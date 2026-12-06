@@ -12,6 +12,7 @@ import com.reco1l.andengine.component.*
 import com.osudroid.beatmaps.constants.HitObjectType
 import com.osudroid.beatmaps.hitobjects.HitObject
 import org.anddev.andengine.input.touch.TouchEvent
+import org.json.JSONObject
 import kotlin.math.abs
 import kotlin.reflect.KClass
 import ru.nsu.ccfit.zuev.osu.Config
@@ -48,7 +49,8 @@ enum class HUDElements(val type: KClass<out HUDElement>) {
     grade_display(HUDGradeDisplay::class),
     leaderboard(HUDLeaderboard::class),
     cursor_speed(HUDCursorSpeed::class),
-    key_counter(HUDKeyCounter::class);
+    key_counter(HUDKeyCounter::class),
+    strain_graph(HUDStrainGraph::class);
 
     companion object {
         operator fun get(type: KClass<out HUDElement>) = entries.first { it.type == type }
@@ -108,6 +110,7 @@ abstract class HUDElement : UIContainer(), IGameplayEvents {
         origin = data.origin
         setScale(data.scale)
         setPosition(data.position.x, data.position.y)
+        setSettings(data.settings)
 
         // When the element is restored it's usually selected so we need to update the connection line.
         if (isSelected) {
@@ -124,8 +127,19 @@ abstract class HUDElement : UIContainer(), IGameplayEvents {
         anchor = anchor,
         origin = origin,
         scale = (mScaleX + mScaleY) / 2f,
-        position = Vec2(x, y)
+        position = Vec2(x, y),
+        settings = getSettings()
     )
+
+    /**
+     * Returns element-specific settings to be persisted in the skin JSON.
+     */
+    open fun getSettings(): JSONObject? = null
+
+    /**
+     * Applies element-specific settings read from the skin JSON.
+     */
+    open fun setSettings(settings: JSONObject?) {}
 
     /**
      * Restores the element to its original state before any changes were made.

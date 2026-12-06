@@ -140,6 +140,14 @@ object BeatmapDifficultyCalculator {
         droidDifficultyCalculator.calculateTimed(beatmap, playableBeatmap, scope).also { addCache(playableBeatmap, it) }
 
     /**
+     * Calculates the 400 ms strain sections of a [DroidPlayableBeatmap] for the HUD strain graph.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun calculateDroidStrainSections(beatmap: Beatmap, playableBeatmap: DroidPlayableBeatmap, scope: CoroutineScope? = null) =
+        droidDifficultyCalculator.calculateStrainSections(beatmap, playableBeatmap, scope)
+
+    /**
      * Calculates the difficulty of a [Beatmap] with specific [Mod]s.
      *
      * @param beatmap The [Beatmap] to calculate.
@@ -196,6 +204,22 @@ object BeatmapDifficultyCalculator {
     fun calculateStandardTimedDifficulty(beatmap: Beatmap, playableBeatmap: StandardPlayableBeatmap, scope: CoroutineScope? = null) =
         difficultyCacheManager[playableBeatmap.md5]?.getStandardTimedDifficultyCache(playableBeatmap.mods.values) ?:
         standardDifficultyCalculator.calculateTimed(beatmap, playableBeatmap, scope).also { addCache(playableBeatmap, it) }
+
+    /**
+     * Calculates the 400 ms strain sections of a [StandardPlayableBeatmap] for the HUD strain graph.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun calculateStandardStrainSections(beatmap: Beatmap, playableBeatmap: StandardPlayableBeatmap, scope: CoroutineScope? = null) =
+        standardDifficultyCalculator.calculateStrainSections(beatmap, playableBeatmap, scope)
+
+    /**
+     * Calculates the 400 ms strain sections for a [Beatmap] with the given mods.
+     */
+    @JvmStatic
+    @JvmOverloads
+    fun calculateStandardStrainSections(beatmap: Beatmap, mods: Iterable<Mod>? = null, scope: CoroutineScope? = null) =
+        calculateStandardStrainSections(beatmap, beatmap.createStandardPlayableBeatmap(mods, scope), scope)
 
     /**
      * Calculates the performance of a [DroidDifficultyAttributes].

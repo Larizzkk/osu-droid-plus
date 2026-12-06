@@ -78,6 +78,8 @@ import com.osudroid.beatmaps.timings.BreakPeriod;
 import com.osudroid.beatmaps.timings.EffectControlPoint;
 import com.osudroid.beatmaps.timings.TimingControlPoint;
 import com.osudroid.difficulty.BeatmapDifficultyCalculator;
+import com.osudroid.difficulty.StrainSection;
+import com.osudroid.ui.v2.hud.elements.HUDStrainGraph;
 import com.osudroid.difficulty.attributes.DroidDifficultyAttributes;
 import com.osudroid.difficulty.attributes.DroidPerformanceAttributes;
 import com.osudroid.difficulty.attributes.PerformanceAttributes;
@@ -274,6 +276,7 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
     private PerformanceCalculationParameters performanceCalculationParameters;
     private volatile TimedDifficultyAttributes<DroidDifficultyAttributes>[] droidTimedDifficultyAttributes;
     private volatile TimedDifficultyAttributes<StandardDifficultyAttributes>[] standardTimedDifficultyAttributes;
+    private volatile StrainSection[] strainSections;
 
     @Nullable
     private Job ppCalculationJob;
@@ -752,7 +755,9 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
 
         this.playableBeatmap = playableBeatmap;
 
-        if (isHUDEditorMode || OsuSkin.get().getHUDSkinData().hasElement(HUDPPCounter.class)) {
+        boolean needsStrainGraph = OsuSkin.get().getHUDSkinData().hasElement(HUDStrainGraph.class);
+
+        if (isHUDEditorMode || needsStrainGraph || OsuSkin.get().getHUDSkinData().hasElement(HUDPPCounter.class)) {
             final var finalParsedBeatmap = parsedBeatmap;
 
             // Calculate timed difficulty attributes
@@ -768,6 +773,12 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
                             droidTimedDifficultyAttributes = BeatmapDifficultyCalculator.calculateDroidTimedDifficulty(
                                 finalParsedBeatmap, finalPlayableBeatmap, ppScope
                             );
+
+                            if (needsStrainGraph) {
+                                strainSections = BeatmapDifficultyCalculator.calculateDroidStrainSections(
+                                    finalParsedBeatmap, finalPlayableBeatmap, ppScope
+                                );
+                            }
 
                             Execution.updateThread(() -> {
                                 if (objectIndex > 0) {
@@ -789,6 +800,12 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
                             standardTimedDifficultyAttributes = BeatmapDifficultyCalculator.calculateStandardTimedDifficulty(
                                 finalParsedBeatmap, modValues, ppScope
                             );
+
+                            if (needsStrainGraph) {
+                                strainSections = BeatmapDifficultyCalculator.calculateStandardStrainSections(
+                                    finalParsedBeatmap, modValues, ppScope
+                                );
+                            }
 
                             Execution.updateThread(() -> {
                                 if (objectIndex > 0) {
@@ -2304,6 +2321,7 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
             performanceCalculationParameters = null;
             droidTimedDifficultyAttributes = null;
             standardTimedDifficultyAttributes = null;
+            strainSections = null;
             sliderPaths = null;
             sliderRenderPaths = null;
             String replayPath = null;
@@ -4228,6 +4246,15 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
      */
     public float getInitialStartTime() {
         return initialStartTime;
+    }
+
+    /**
+     * Returns the calculated strain sections for the HUD strain graph.
+     * May be null until the background difficulty calculation finishes.
+     */
+    @Nullable
+    public StrainSection[] getStrainSections() {
+        return strainSections;
     }
 
     /**

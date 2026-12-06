@@ -8,6 +8,7 @@ import com.osudroid.beatmaps.hitobjects.Slider
 import com.osudroid.beatmaps.sections.BeatmapHitObjects
 import com.osudroid.difficulty.DifficultyHitObject
 import com.osudroid.difficulty.attributes.DifficultyAttributes
+import com.osudroid.difficulty.StrainSection
 import com.osudroid.difficulty.attributes.TimedDifficultyAttributes
 import com.osudroid.difficulty.skills.Skill
 import com.osudroid.mods.*
@@ -18,6 +19,11 @@ import kotlinx.coroutines.ensureActive
  * A difficulty calculator for calculating star rating.
  */
 abstract class DifficultyCalculator<TBeatmap : PlayableBeatmap, TObject : DifficultyHitObject, TAttributes : DifficultyAttributes> {
+    companion object {
+        /** Matches the difficulty skill section length and danser-go's graph. */
+        const val STRAIN_SECTION_LENGTH = 400.0
+    }
+
     /**
      * [Mod]s that can alter the star rating when they are used in calculation with one or more [Mod]s.
      */
@@ -188,6 +194,51 @@ abstract class DifficultyCalculator<TBeatmap : PlayableBeatmap, TObject : Diffic
 
         @Suppress("UNCHECKED_CAST")
         return attributes as Array<TimedDifficultyAttributes<TAttributes>>
+    }
+
+    /**
+     * Calculates a strain timeline for the HUD strain graph.
+     *
+     * Peaks are gathered in the same 400 ms sections used by the difficulty
+     * skills (matching danser-go's strain graph resolution) and the combined
+     * strain of all skills is stored for each section.
+     *
+     * @param beatmap The [Beatmap] to calculate.
+     * @param playableBeatmap The [PlayableBeatmap] to calculate.
+     * @param scope The [CoroutineScope] to use for coroutines.
+     * @return The strain sections, ordered by time.
+     */
+    @JvmOverloads
+    fun calculateStrainSections(beatmap: Beatmap, playableBeatmap: TBeatmap, scope: CoroutineScope? = null): Array<StrainSection> {
+        val objects = createDifficultyHitObjects(playableBeatmap, scope)
+        if (objects.isEmpty()) return emptyArray()
+
+        val skills = createSkills(playableBeatmap, false)
+        val sections = ArrayList<StrainSection>()
+
+        var sectionStart = objects[0].startTime
+        var currentPeak = 0.0
+
+        for (obj in objects) {
+            scope?.ensureActive()
+
+            var strain = 0.0
+            for (skill in skills) {
+                skill.process(obj)
+                strain += skill.objectDifficulties.lastOrNull() ?: 0.0
+            }
+
+            while (obj.startTime > sectionStart + STRAIN_SECTION_LENGTH) {
+                sections += StrainSection(sectionStart, currentPeak)
+                sectionStart += STRAIN_SECTION_LENGTH
+                currentPeak = 0.0
+            }
+
+            currentPeak = maxOf(currentPeak, strain)
+        }
+
+        sections += StrainSection(sectionStart, currentPeak)
+        return sections.toTypedArray()
     }
 
     /**
