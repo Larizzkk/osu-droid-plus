@@ -43,10 +43,9 @@
             android:title="@string/opt_fps_title"
             app:layout="@layout/settings_preference_checkbox" />
 
+        <!-- The default value is the stored value of FrameLimiterMode.VSync. The options come from FrameLimiterMode. -->
         <com.reco1l.osu.ui.SelectPreference
             android:defaultValue="1"
-            android:entries="@array/frame_limiter_names"
-            android:entryValues="@array/frame_limiter_values"
             android:key="frameLimiter"
             android:summary="@string/opt_frame_limiter_summary"
             android:title="@string/opt_frame_limiter_title" />
@@ -118,6 +117,16 @@
             android:title="@string/opt_animate_combo_text_title"
             app:layout="@layout/settings_preference_checkbox" />
 
+        <com.osudroid.ui.EditableSeekBarPreference
+            android:defaultValue="100"
+            android:key="shakeIntensity"
+            android:max="100"
+            android:summary="@string/opt_shake_intensity_summary"
+            android:title="@string/opt_shake_intensity_title"
+            app:min="0"
+            app:showSeekBarValue="true"
+            app:layout="@layout/settings_preference_seekbar" />
+
         <CheckBoxPreference
             android:defaultValue="true"
             android:key="snakingInSliders"
@@ -130,6 +139,13 @@
             android:key="snakingOutSliders"
             android:summary="@string/opt_snakingOutSliders_summary"
             android:title="@string/opt_snakingOutSliders_title"
+            app:layout="@layout/settings_preference_checkbox" />
+
+        <CheckBoxPreference
+            android:defaultValue="true"
+            android:key="animateReverseArrows"
+            android:summary="@string/opt_animate_reverse_arrows_summary"
+            android:title="@string/opt_animate_reverse_arrows_title"
             app:layout="@layout/settings_preference_checkbox" />
 
         <CheckBoxPreference
