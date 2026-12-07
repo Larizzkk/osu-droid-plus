@@ -6,7 +6,7 @@
 
     <PreferenceCategory android:title="@string/movements_cat_type">
 
-        <ListPreference
+        <com.reco1l.osu.ui.SelectPreference
             android:key="autoplayStyle"
             android:title="@string/movements_type_title"
             android:summary="@string/movements_type_summary"
@@ -371,7 +371,7 @@
 
     <PreferenceCategory android:title="@string/movements_cat_spinner">
 
-        <ListPreference
+        <com.reco1l.osu.ui.SelectPreference
             android:key="spinnerMover"
             android:title="@string/movements_spinner_shape_title"
             android:summary="@string/movements_spinner_shape_summary"
@@ -405,6 +405,70 @@
             app:layout="@layout/settings_preference_seekbar"
             app:min="1"
             app:showSeekBarValue="true" />
+
+        <com.reco1l.osu.ui.SelectPreference
+            android:defaultValue=""
+            android:key="danserTagMover1"
+            android:entries="@array/tag_mover_names"
+            android:entryValues="@array/tag_mover_values"
+            android:title="@string/movements_tag_mover_1"
+            app:layout="@layout/settings_preference" />
+
+        <com.reco1l.osu.ui.SelectPreference
+            android:defaultValue=""
+            android:key="danserTagMover2"
+            android:entries="@array/tag_mover_names"
+            android:entryValues="@array/tag_mover_values"
+            android:title="@string/movements_tag_mover_2"
+            app:layout="@layout/settings_preference" />
+
+        <com.reco1l.osu.ui.SelectPreference
+            android:defaultValue=""
+            android:key="danserTagMover3"
+            android:entries="@array/tag_mover_names"
+            android:entryValues="@array/tag_mover_values"
+            android:title="@string/movements_tag_mover_3"
+            app:layout="@layout/settings_preference" />
+
+        <com.reco1l.osu.ui.SelectPreference
+            android:defaultValue=""
+            android:key="danserTagMover4"
+            android:entries="@array/tag_mover_names"
+            android:entryValues="@array/tag_mover_values"
+            android:title="@string/movements_tag_mover_4"
+            app:layout="@layout/settings_preference" />
+
+        <com.reco1l.osu.ui.SelectPreference
+            android:defaultValue=""
+            android:key="danserTagMover5"
+            android:entries="@array/tag_mover_names"
+            android:entryValues="@array/tag_mover_values"
+            android:title="@string/movements_tag_mover_5"
+            app:layout="@layout/settings_preference" />
+
+        <com.reco1l.osu.ui.SelectPreference
+            android:defaultValue=""
+            android:key="danserTagMover6"
+            android:entries="@array/tag_mover_names"
+            android:entryValues="@array/tag_mover_values"
+            android:title="@string/movements_tag_mover_6"
+            app:layout="@layout/settings_preference" />
+
+        <com.reco1l.osu.ui.SelectPreference
+            android:defaultValue=""
+            android:key="danserTagMover7"
+            android:entries="@array/tag_mover_names"
+            android:entryValues="@array/tag_mover_values"
+            android:title="@string/movements_tag_mover_7"
+            app:layout="@layout/settings_preference" />
+
+        <com.reco1l.osu.ui.SelectPreference
+            android:defaultValue=""
+            android:key="danserTagMover8"
+            android:entries="@array/tag_mover_names"
+            android:entryValues="@array/tag_mover_values"
+            android:title="@string/movements_tag_mover_8"
+            app:layout="@layout/settings_preference" />
 
         <CheckBoxPreference
             android:defaultValue="false"

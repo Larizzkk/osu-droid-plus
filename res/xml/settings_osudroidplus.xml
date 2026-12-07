@@ -71,9 +71,8 @@
             android:title="@string/droidplus_triangles_title"
             app:layout="@layout/settings_preference_checkbox" />
 
-        <ListPreference
+        <com.reco1l.osu.ui.SelectPreference
             android:defaultValue="danser"
-            android:dialogTitle="@string/droidplus_triangle_style_title"
             android:entries="@array/triangle_style_names"
             android:entryValues="@array/triangle_style_values"
             android:key="triangleStyle"
@@ -138,9 +137,8 @@
             app:min="1"
             app:showSeekBarValue="true" />
 
-        <ListPreference
+        <com.reco1l.osu.ui.SelectPreference
             android:defaultValue="triangle"
-            android:dialogTitle="@string/droidplus_particle_shape_title"
             android:entries="@array/particle_shape_names"
             android:entryValues="@array/particle_shape_values"
             android:key="triangleShape"
@@ -148,9 +146,8 @@
             android:title="@string/droidplus_particle_shape_title"
             app:layout="@layout/settings_preference" />
 
-        <ListPreference
+        <com.reco1l.osu.ui.SelectPreference
             android:defaultValue="down"
-            android:dialogTitle="@string/droidplus_particle_direction_title"
             android:entries="@array/particle_direction_names"
             android:entryValues="@array/particle_direction_values"
             android:key="triangleDirection"
@@ -230,9 +227,8 @@
 
     <PreferenceCategory android:title="@string/droidplus_cat_cursor">
 
-        <ListPreference
+        <com.reco1l.osu.ui.SelectPreference
             android:defaultValue="1"
-            android:dialogTitle="@string/droidplus_trail_implementation_title"
             android:entries="@array/trail_implementation_names"
             android:entryValues="@array/trail_implementation_values"
             android:key="trailImplementation"
@@ -264,9 +260,8 @@
             android:title="@string/droidplus_motion_blur_title"
             app:layout="@layout/settings_preference_checkbox" />
 
-        <ListPreference
+        <com.reco1l.osu.ui.SelectPreference
             android:defaultValue="27"
-            android:dialogTitle="@string/droidplus_motion_blur_function_title"
             android:entries="@array/motion_blur_function_names"
             android:entryValues="@array/motion_blur_function_values"
             android:key="motionBlurBlendFunction"
@@ -278,9 +273,8 @@
 
     <PreferenceCategory android:title="@string/droidplus_cat_leaderboard">
 
-        <ListPreference
+        <com.reco1l.osu.ui.SelectPreference
             android:defaultValue="local"
-            android:dialogTitle="@string/droidplus_leaderboard_default_title"
             android:entries="@array/droidplus_leaderboard_default_names"
             android:entryValues="@array/droidplus_leaderboard_default_values"
             android:key="beatmapLeaderboardDefaultMode"

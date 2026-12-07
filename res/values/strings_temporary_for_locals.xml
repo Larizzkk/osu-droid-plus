@@ -105,23 +105,27 @@
     <string name="opt_category_rendering">Rendering</string>
     <string name="opt_frame_limiter_title">Frame limiter</string>
     <string name="opt_frame_limiter_summary">Disabling VSync lowers visual latency but greatly increases battery usage and heat</string>
+    <string name="opt_shake_intensity_title">Notelock shake intensity</string>
+    <string name="opt_shake_intensity_summary">How strongly hit objects shake when tapped before they can be hit. 0 disables the animation</string>
 
-    <string-array name="frame_limiter_names">
-        <item>VSync</item>
-        <item>VSync (low latency)</item>
-        <item>2x refresh rate</item>
-        <item>4x refresh rate</item>
-        <item>8x refresh rate</item>
-        <item>Basically unlimited</item>
-    </string-array>
+    <string name="settings_search_hint">Search settings</string>
+    <string name="settings_search_no_results">No settings found</string>
 
-    <string-array name="frame_limiter_values" translatable="false">
-        <item>1</item>
-        <item>-1</item>
-        <item>2</item>
-        <item>4</item>
-        <item>8</item>
-        <item>0</item>
-    </string-array>
+    <string name="opt_frame_limiter_vsync">VSync</string>
+    <string name="opt_frame_limiter_vsync_low_latency">VSync (low latency)</string>
+    <string name="opt_frame_limiter_refresh_rate_2x">2x refresh rate</string>
+    <string name="opt_frame_limiter_refresh_rate_4x">4x refresh rate</string>
+    <string name="opt_frame_limiter_refresh_rate_8x">8x refresh rate</string>
+    <string name="opt_frame_limiter_unlimited">Basically unlimited</string>
+
+    <string name="movements_tag_mover_inherit">Default (shared movement style)</string>
+    <string name="movements_tag_mover_1">TAG cursor 1 mover</string>
+    <string name="movements_tag_mover_2">TAG cursor 2 mover</string>
+    <string name="movements_tag_mover_3">TAG cursor 3 mover</string>
+    <string name="movements_tag_mover_4">TAG cursor 4 mover</string>
+    <string name="movements_tag_mover_5">TAG cursor 5 mover</string>
+    <string name="movements_tag_mover_6">TAG cursor 6 mover</string>
+    <string name="movements_tag_mover_7">TAG cursor 7 mover</string>
+    <string name="movements_tag_mover_8">TAG cursor 8 mover</string>
 
 </resources>

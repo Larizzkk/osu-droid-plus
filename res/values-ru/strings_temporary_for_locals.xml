@@ -23,4 +23,14 @@
     <string name="menu_legacy_db">Легаси БД</string>
     <string name="legacy_db_imported">База room-plus загружена: %1$d наборов карт</string>
     <string name="legacy_db_missing">Легаси-база room-plus не найдена</string>
+
+    <string name="movements_tag_mover_inherit">По умолчанию (общий стиль движения)</string>
+    <string name="movements_tag_mover_1">Мувер курсора TAG 1</string>
+    <string name="movements_tag_mover_2">Мувер курсора TAG 2</string>
+    <string name="movements_tag_mover_3">Мувер курсора TAG 3</string>
+    <string name="movements_tag_mover_4">Мувер курсора TAG 4</string>
+    <string name="movements_tag_mover_5">Мувер курсора TAG 5</string>
+    <string name="movements_tag_mover_6">Мувер курсора TAG 6</string>
+    <string name="movements_tag_mover_7">Мувер курсора TAG 7</string>
+    <string name="movements_tag_mover_8">Мувер курсора TAG 8</string>
 </resources>
