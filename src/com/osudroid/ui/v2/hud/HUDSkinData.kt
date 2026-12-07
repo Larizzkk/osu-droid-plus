@@ -6,11 +6,8 @@ import com.osudroid.ui.v2.hud.elements.HUDBackButton
 import com.osudroid.ui.v2.hud.elements.HUDBarHitErrorMeter
 import com.osudroid.ui.v2.hud.elements.HUDComboCounter
 import com.osudroid.ui.v2.hud.elements.HUDHealthBar
-import com.osudroid.ui.v2.hud.elements.HUDHitErrorMeter
-import com.osudroid.ui.v2.hud.elements.HUDKeyCounter
 import com.osudroid.ui.v2.hud.elements.HUDPieSongProgress
 import com.osudroid.ui.v2.hud.elements.HUDScoreCounter
-import com.osudroid.ui.v2.hud.elements.HUDStrainGraph
 import com.osudroid.ui.v2.hud.elements.HUDUnstableRateCounter
 import com.reco1l.andengine.Anchor
 import com.reco1l.framework.math.Vec2
@@ -94,18 +91,6 @@ data class HUDSkinData(val elements: List<HUDElementSkinData>) {
                     type = HUDBarHitErrorMeter::class,
                     anchor = Anchor.BottomCenter,
                     origin = Anchor.BottomCenter
-                ),
-                HUDElementSkinData(
-                    type = HUDKeyCounter::class,
-                    anchor = Anchor.BottomRight,
-                    origin = Anchor.BottomRight,
-                    position = Vec2(-10f, -100f)
-                ),
-                HUDElementSkinData(
-                    type = HUDStrainGraph::class,
-                    anchor = Anchor.BottomLeft,
-                    origin = Anchor.BottomLeft,
-                    position = Vec2(10f, -120f)
                 )
             )
         )
@@ -121,6 +106,9 @@ data class HUDSkinData(val elements: List<HUDElementSkinData>) {
                     put("anchor", Anchor.getName(it.anchor))
                     put("origin", Anchor.getName(it.origin))
                     put("scale", it.scale)
+                    put("rotation", it.rotation.toDouble())
+                    put("flipX", it.flipX)
+                    put("flipY", it.flipY)
                     it.settings?.let { settings -> put("settings", settings) }
                 })
             }
@@ -141,6 +129,9 @@ data class HUDSkinData(val elements: List<HUDElementSkinData>) {
                     anchor = Anchor.getFromName(element.optString("anchor", "Center")),
                     origin = Anchor.getFromName(element.optString("origin", "Center")),
                     scale = element.optDouble("scale", 1.0).toFloat(),
+                    rotation = element.optDouble("rotation", 0.0).toFloat(),
+                    flipX = element.optBoolean("flipX", false),
+                    flipY = element.optBoolean("flipY", false),
                     settings = element.optJSONObject("settings"),
                 )
             }.filterNotNull()
@@ -177,6 +168,21 @@ data class HUDElementSkinData(
      * The scale applied to the element.
      */
     val scale: Float = 1f,
+
+    /**
+     * The rotation of the element, in degrees.
+     */
+    val rotation: Float = 0f,
+
+    /**
+     * Whether the element is mirrored horizontally.
+     */
+    val flipX: Boolean = false,
+
+    /**
+     * Whether the element is mirrored vertically.
+     */
+    val flipY: Boolean = false,
 
     /**
      * Element-specific settings persisted in the skin JSON. Elements opt in by

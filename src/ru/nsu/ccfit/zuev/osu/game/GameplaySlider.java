@@ -7,7 +7,10 @@ import com.edlplan.framework.math.FMath;
 import com.edlplan.framework.math.line.LinePath;
 import com.edlplan.osu.support.slider.SliderBody;
 import com.osudroid.game.CursorEvent;
+import com.osudroid.game.PressResult;
+import com.osudroid.game.ShakeKt;
 import com.osudroid.utils.Execution;
+import com.reco1l.framework.EasingKt;
 import com.reco1l.andengine.UIScene;
 import com.reco1l.andengine.component.UIComponent;
 import com.reco1l.andengine.sprite.UIAnimatedSprite;
@@ -377,6 +380,9 @@ public class GameplaySlider extends GameObject {
         tailCirclePiece.setAlpha(0);
         tailCirclePiece.setVisible(applyIncreasedVisibilityToCirclePiece);
 
+        var tailCirclePosition = Config.isSnakingInSliders() ? position : pathEndPosition;
+        tailCirclePiece.setPosition(tailCirclePosition.x, tailCirclePosition.y);
+
         // Repeat arrow at start
         int spanCount = beatmapSlider.getSpanCount();
         if (spanCount > 2) {
@@ -403,13 +409,9 @@ public class GameplaySlider extends GameObject {
 
             if (Config.isSnakingInSliders()) {
                 getPositionAt(0, false, true);
-
-                tailCirclePiece.setPosition(position.x, position.y);
                 endArrow.setPosition(position.x, position.y);
             } else {
                 getPositionAt(1, false, true);
-
-                tailCirclePiece.setPosition(pathEndPosition.x, pathEndPosition.y);
                 endArrow.setPosition(pathEndPosition.x, pathEndPosition.y);
             }
 
@@ -448,6 +450,7 @@ public class GameplaySlider extends GameObject {
                     sequence -> sliderHeadLateMissFadeModifier = sequence
                             .fadeOut(mehWindow - okWindow)
                             .after(e -> sliderHeadLateMissFadeModifier = null)
+                            .aborted(e -> sliderHeadLateMissFadeModifier = null)
                             .getLastActiveModifier());
 
             tailCirclePiece.beginAbsoluteSequence(initialModifierTime, sequence -> sequence
@@ -780,6 +783,15 @@ public class GameplaySlider extends GameObject {
         sliderBody.clearEntityModifiers();
         tickContainer.clearEntityModifiers();
 
+        // Clearing modifiers may interrupt a shake. Reset its translation so it does not leak into the next use.
+        headCirclePiece.setTranslationX(0f);
+        tailCirclePiece.setTranslationX(0f);
+        startArrow.setTranslationX(0f);
+        endArrow.setTranslationX(0f);
+        approachCircle.setTranslationX(0f);
+        sliderBody.setTranslationX(0f);
+        tickContainer.setTranslationX(0f);
+
         headCirclePiece.detachSelf();
         tailCirclePiece.detachSelf();
         startArrow.detachSelf();
@@ -789,8 +801,6 @@ public class GameplaySlider extends GameObject {
         ball.detachSelf();
         sliderBody.detachSelf();
         tickContainer.detachSelf();
-
-        sliderHeadLateMissFadeModifier = null;
 
         // removeFromScene() stops looping sounds and releases hit samples, but during a seek, onExpire() fires without
         // removeFromScene(). This causes looping sounds to continuously play after a seek, and nested hit samples
@@ -959,42 +969,53 @@ public class GameplaySlider extends GameObject {
             return;
         }
 
-        if (autoPlay || replayObjectData != null) {
-            trackingCursorId = 0;
-            isTracking = true;
-        } else {
-            if (trackingCursorId != -1) {
-                // If the slider is being tracked, we only want to check if the tracking cursor is still tracking it.
-                var trackingCursor = listener.getCursor(trackingCursorId);
-                var latestEvent = trackingCursor.getLatestEvent();
-
-                if (latestEvent != null && !latestEvent.isActionUp()) {
-                    isTracking = isCursorTracking(position, latestEvent);
-                } else {
-                    trackingCursorId = -1;
-                    isTracking = false;
-                }
-            }
-
-            if (trackingCursorId == -1) {
-                // Check if any cursor is tracking the slider.
-                for (int i = 0, count = listener.getCursorsCount(); i < count; i++) {
-                    var cursor = listener.getCursor(i);
-                    var latestEvent = cursor.getLatestEvent();
-
-                    if (latestEvent != null && isCursorTracking(position, latestEvent)) {
-                        trackingCursorId = i;
-                        isTracking = true;
-                        break;
-                    }
-                }
-            }
-        }
-
+        updateTrackingCursor(position, false);
         updateFollowCircleTrackingState();
     }
 
-    private boolean isCursorTracking(PointF trackingPosition, CursorEvent cursorEvent) {
+    /**
+     * Updates the tracking state and tracking cursor without updating the follow circle.
+     *
+     * @param position The position of the slider ball.
+     * @param useExpandedFollowArea Whether cursors that are not yet tracking may begin tracking anywhere within
+     *                              the expanded follow area rather than only within the slider ball.
+     */
+    private void updateTrackingCursor(PointF position, boolean useExpandedFollowArea) {
+        if (autoPlay || replayObjectData != null) {
+            trackingCursorId = 0;
+            isTracking = true;
+            return;
+        }
+
+        if (trackingCursorId != -1) {
+            // If the slider is being tracked, we only want to check if the tracking cursor is still tracking it.
+            var trackingCursor = listener.getCursor(trackingCursorId);
+            var latestEvent = trackingCursor.getLatestEvent();
+
+            if (latestEvent != null && !latestEvent.isActionUp()) {
+                isTracking = isCursorTracking(position, latestEvent, useExpandedFollowArea || isTracking());
+            } else {
+                trackingCursorId = -1;
+                isTracking = false;
+            }
+        }
+
+        if (trackingCursorId == -1) {
+            // Check if any cursor is tracking the slider.
+            for (int i = 0, count = listener.getCursorsCount(); i < count; i++) {
+                var cursor = listener.getCursor(i);
+                var latestEvent = cursor.getLatestEvent();
+
+                if (latestEvent != null && isCursorTracking(position, latestEvent, useExpandedFollowArea || isTracking())) {
+                    trackingCursorId = i;
+                    isTracking = true;
+                    break;
+                }
+            }
+        }
+    }
+
+    private boolean isCursorTracking(PointF trackingPosition, CursorEvent cursorEvent, boolean useExpandedFollowArea) {
         if (cursorEvent.isActionUp()) {
             return false;
         }
@@ -1003,7 +1024,7 @@ public class GameplaySlider extends GameObject {
             return true;
         }
 
-        float trackingDistanceThresholdSquared = getTrackingDistanceThresholdSquared(isTracking());
+        float trackingDistanceThresholdSquared = getTrackingDistanceThresholdSquared(useExpandedFollowArea);
         return Utils.squaredDistance(trackingPosition, cursorEvent.position) <= trackingDistanceThresholdSquared;
     }
 
@@ -1045,6 +1066,30 @@ public class GameplaySlider extends GameObject {
         }
 
         isInRadius = isTracking;
+    }
+
+    private void startShake() {
+        float intensity = Config.getShakeIntensity();
+
+        if (!Config.isNotelockShake() || intensity == 0) {
+            return;
+        }
+
+        float headMagnitude = getShakeMagnitude(beatmapSlider) * intensity;
+
+        ShakeKt.shake(approachCircle, headMagnitude);
+        ShakeKt.shake(headCirclePiece, headMagnitude);
+
+        // The body always shakes by 8 osu!pixels regardless of circle size.
+        float bodyMagnitude = 8 *
+                beatmapSlider.getScreenSpaceGameplayScale() / beatmapSlider.getGameplayScale() *
+                intensity;
+
+        ShakeKt.shake(tailCirclePiece, bodyMagnitude);
+        ShakeKt.shake(startArrow, bodyMagnitude);
+        ShakeKt.shake(endArrow, bodyMagnitude);
+        ShakeKt.shake(sliderBody, bodyMagnitude);
+        ShakeKt.shake(tickContainer, bodyMagnitude);
     }
 
     @Override
@@ -1263,29 +1308,6 @@ public class GameplaySlider extends GameObject {
         }
     }
 
-    /**
-     * Danser-go's reverse arrow animation: while the slider is alive the arrow
-     * pulses from 1.3× down to its normal size in 300 ms cycles, so the repeat
-     * point keeps drawing the eye instead of sitting still. The pulse is aligned
-     * with the moment this repeat point appears: the first tail starts at the
-     * object's approach time, later tails two spans before their bounce.
-     */
-    private void startShake() {
-        if (!Config.isNotelockShake()) {
-            return;
-        }
-
-        float magnitude = getShakeMagnitude(beatmapSlider);
-
-        ShakeKt.shake(approachCircle, magnitude);
-        ShakeKt.shake(headCirclePiece, magnitude);
-        ShakeKt.shake(tailCirclePiece, magnitude);
-        ShakeKt.shake(startArrow, magnitude);
-        ShakeKt.shake(endArrow, magnitude);
-        ShakeKt.shake(sliderBody, magnitude);
-        ShakeKt.shake(tickContainer, magnitude);
-    }
-
     private void animateEndArrow() {
         if (beatmapSlider == null || beatmapSlider.getSpanCount() <= 1) {
             return;
@@ -1447,7 +1469,7 @@ public class GameplaySlider extends GameObject {
         float distanceTrackingThresholdSquared = getTrackingDistanceThresholdSquared(true);
 
         // Check whether the cursor is within the follow area.
-        updateTracking(ballPos);
+        updateTrackingCursor(ballPos, headWasHit);
 
         double currentTime = getGameplayPassedTimeMilliseconds();
         boolean allTicksInRange = false;
@@ -1531,10 +1553,20 @@ public class GameplaySlider extends GameObject {
         // rather than an inflated value that would trigger premature span finishes or tick judgements.
         elapsedSpanTime = listener.getElapsedTime() - hitTime - completedSpanCount * spanDuration;
 
+        // If all ticks were hit so far, enable tracking the full extent.
+        // If any ticks were missed, assume tracking would've broken at some point, and should only activate if the
+        // cursor is within the slider ball.
+        if (isTracking() && !allTicksInRange && replayObjectData == null) {
+            trackingCursorId = -1;
+            isTracking = false;
+            updateTrackingCursor(ballPos, false);
+        }
+
+        updateFollowCircleTrackingState();
+
         if (beatmapSlider.getSpanCount() - completedSpanCount > 1) {
             if (sliderHeadLateMissFadeModifier != null) {
                 headCirclePiece.removeModifier(sliderHeadLateMissFadeModifier);
-                sliderHeadLateMissFadeModifier = null;
             }
 
             // Change the head circle to the end circle piece.
@@ -1545,6 +1577,7 @@ public class GameplaySlider extends GameObject {
             startArrow.setAlpha(1);
         } else if (headCirclePiece.isVisible()) {
             headCirclePiece.clearEntityModifiers();
+            headCirclePiece.setTranslationX(0f);
 
             if (hitOffset >= -mehWindow || headCirclePiece.getAlpha() == 0) {
                 headCirclePiece.detachSelf();
@@ -1563,10 +1596,7 @@ public class GameplaySlider extends GameObject {
             return Math.min(mehWindow, duration);
         }
 
-        // Keep the pre-1.8 grace period after the 50 hit window. Without it, a head
-        // tapped a few milliseconds late is judged as a miss, which feels stricter
-        // than the gameplay this client is based on.
-        return getLateHitOffset();
+        return mehWindow;
     }
 
     private double getLateHitOffset() {

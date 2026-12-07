@@ -3,11 +3,11 @@ package ru.nsu.ccfit.zuev.osu.game;
 import android.graphics.PointF;
 
 import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
 
 import com.edlplan.framework.math.FMath;
 import com.osudroid.beatmaps.HitWindow;
 import com.osudroid.beatmaps.hitobjects.HitObject;
+import com.osudroid.game.Cursor;
 import com.osudroid.game.CursorEvent;
 import com.osudroid.game.PressResult;
 import com.rian.andengine.modifier.UniversalModifier;
@@ -42,6 +42,14 @@ public abstract class GameObject {
         autoPlay = true;
     }
 
+    /**
+     * Updates this {@link GameObject}. Called once per frame for every active {@link GameObject}, including the frame
+     * it spawns in.
+     * <p>
+     * All timing should be derived from the gameplay clock ({@link GameObjectListener#getElapsedTime}).
+     *
+     * @param dt The time elapsed since the previous frame, in seconds.
+     */
     public abstract void update(float dt);
 
     public float getHitTime() {
@@ -71,13 +79,12 @@ public abstract class GameObject {
     /**
      * Checks the presses of the current frame against this {@link GameObject}.
      * <p>
-     * While this {@link GameObject} is hittable (see {@link GameObjectListener#isObjectHittable}),
-     * unprocessed presses are consumed, even those that do not hit, which enforces the start
-     * time ordered hit policy (aka "notelock"). Otherwise, nothing is consumed, and only presses
-     * that landed on this {@link GameObject} are considered.
+     * While this {@link GameObject} is hittable (see {@link GameObjectListener#isObjectHittable}), unprocessed presses
+     * are consumed, even those that do not hit, which enforces the start time ordered hit policy (aka "notelock").
+     * Otherwise, nothing is consumed, and only presses that landed on this {@link GameObject} are considered.
      * <p>
-     * A press that hits this {@link GameObject} or makes it shake is claimed, so that overlapping
-     * {@link GameObject}s locked behind this one, which are updated later, do not react to it.
+     * A press that hits this {@link GameObject} or makes it shake is claimed (see {@link Cursor#claimDownEvent}), so
+     * that the overlapping {@link GameObject}s locked behind this one, which are updated later, do not shake for it.
      *
      * @param listener The {@link GameObjectListener} to get cursors from.
      * @param hitObject The {@link HitObject} associated with this {@link GameObject}.
@@ -169,37 +176,6 @@ public abstract class GameObject {
     }
 
     /**
-     * Checks whether a press of the current frame landed on this {@link GameObject} while it is
-     * locked behind an earlier {@link GameObject}, regardless of whether the press is inside its
-     * hit window. This does not consume presses, but it still claims presses that landed here.
-     */
-    @NonNull
-    private PressResult checkNotelockedPresses(GameObjectListener listener, HitObject hitObject) {
-        if (autoPlay || GameHelper.isAutopilot() || GameHelper.isRelax() || hitObject.hitWindow == null) {
-            return PressResult.Ignore.INSTANCE;
-        }
-
-        int cursorCount = listener.getCursorsCount();
-        boolean pressed = false;
-
-        for (int i = 0; i < cursorCount; i++) {
-            // Cursor.downEvents is cleared every frame, so the whole list is new for this frame.
-            var cursor = listener.getCursor(i);
-            var downEvents = cursor.downEvents;
-
-            for (int index = 0, size = downEvents.size(); index < size; index++) {
-                if (!cursor.isDownEventClaimed(index) &&
-                    isPressOnObject(listener, hitObject, i, downEvents.get(index), cursorCount)) {
-                    cursor.claimDownEvent(index);
-                    pressed = true;
-                }
-            }
-        }
-
-        return pressed ? PressResult.Shake.INSTANCE : PressResult.Ignore.INSTANCE;
-    }
-
-    /**
      * Checks presses without the start-time ordered gate. A press is claimed by the first
      * object it physically hits, but a press that misses this object stays available for the
      * other active objects in the same frame.
@@ -228,57 +204,6 @@ public abstract class GameObject {
         }
 
         return PressResult.Ignore.INSTANCE;
-    }
-
-    /**
-     * Replay counterpart of the notelock shake: a recorded press that landed on an object which
-     * was still locked behind an earlier object must shake it, even though replay hits themselves
-     * come from {@link Replay.ReplayObjectData} rather than from live presses.
-     */
-    public boolean checkReplayNotelockShake(GameObjectListener listener, HitObject hitObject) {
-        if (autoPlay || GameHelper.isNoNotelock() || GameHelper.isRelax() || GameHelper.isAutopilot() || hitObject.hitWindow == null) {
-            return false;
-        }
-
-        if (listener.isObjectHittable(this)) {
-            // Live gameplay consumes every unprocessed press in checkPresses(), even presses that
-            // did not land on the hittable object. Do the same here without judging the replay hit,
-            // otherwise an earlier object would leave presses for locked objects behind it.
-            for (int i = 0, cursorCount = listener.getCursorsCount(); i < cursorCount; i++) {
-                var cursor = listener.getCursor(i);
-                cursor.latestProcessedDownEventIndex = cursor.downEvents.size();
-            }
-            return false;
-        }
-
-        if (!Config.isNotelockShake()) {
-            return false;
-        }
-
-        return checkNotelockedPresses(listener, hitObject) == PressResult.Shake.INSTANCE;
-    }
-
-    /**
-     * Determines whether a down {@link CursorEvent} landed on this {@link GameObject}, either by
-     * the cursor that generated it or by any other cursor that was held down at the time.
-     */
-    private boolean isPressOnObject(GameObjectListener listener, HitObject hitObject, int cursorIndex,
-                                    CursorEvent downEvent, int cursorCount) {
-        for (int j = 0; j < cursorCount; j++) {
-            if (cursorIndex == j) {
-                if (isHit(hitObject, downEvent)) {
-                    return true;
-                }
-            } else {
-                var closestEvent = listener.getCursor(j).getClosestEventBefore(downEvent.systemTime);
-
-                if (closestEvent != null && !closestEvent.isActionUp() && isHit(hitObject, closestEvent)) {
-                    return true;
-                }
-            }
-        }
-
-        return false;
     }
 
     /**
@@ -321,13 +246,110 @@ public abstract class GameObject {
         return Utils.squaredDistance(position, cursorEvent.position) <= Utils.sqr(radius);
     }
 
-    /** Shake circle by 8 units inside the circle's local space, in which the circle is 128 units wide. */
-    private static final float SHAKE_MAGNITUDE_RATIO = 8f / 128f;
+    //region Notelock shake
 
-    /** Obtains the shake magnitude for a {@link HitObject}, in screen pixels. */
-    protected static float getShakeMagnitude(HitObject hitObject) {
-        return (float) (2 * hitObject.getScreenSpaceGameplayRadius()) * SHAKE_MAGNITUDE_RATIO;
+    /**
+     * Checks whether a press of the current frame landed on this {@link GameObject} while it is locked behind an
+     * earlier {@link GameObject}, regardless of whether the press is inside its hit window.
+     * <p>
+     * This does not consume presses ({@link Cursor#latestProcessedDownEventIndex} is left untouched), but it still
+     * claims the presses that landed on this {@link GameObject}.
+     */
+    @NonNull
+    private PressResult checkNotelockedPresses(GameObjectListener listener, HitObject hitObject) {
+        if (autoPlay || GameHelper.isAutopilot() || GameHelper.isRelax() || hitObject.hitWindow == null) {
+            return PressResult.Ignore.INSTANCE;
+        }
+
+        int cursorCount = listener.getCursorsCount();
+        boolean pressed = false;
+
+        for (int i = 0; i < cursorCount; i++) {
+            // Cursor.downEvents is cleared every frame (Cursor.reset), so the whole list is new for this frame.
+            var cursor = listener.getCursor(i);
+            var downEvents = cursor.downEvents;
+
+            for (int index = 0, size = downEvents.size(); index < size; index++) {
+                if (!cursor.isDownEventClaimed(index) &&
+                    isPressOnObject(listener, hitObject, i, downEvents.get(index), cursorCount)) {
+                    cursor.claimDownEvent(index);
+                    pressed = true;
+                }
+            }
+        }
+
+        return pressed ? PressResult.Shake.INSTANCE : PressResult.Ignore.INSTANCE;
     }
+
+    /**
+     * Replay counterpart of the notelock shake: a recorded press that landed on an object which
+     * was still locked behind an earlier object must shake it, even though replay hits themselves
+     * come from {@link Replay.ReplayObjectData} rather than from live presses.
+     */
+    public boolean checkReplayNotelockShake(GameObjectListener listener, HitObject hitObject) {
+        if (autoPlay || GameHelper.isNoNotelock() || GameHelper.isRelax() || GameHelper.isAutopilot() || hitObject.hitWindow == null) {
+            return false;
+        }
+
+        if (listener.isObjectHittable(this)) {
+            // Live gameplay consumes every unprocessed press in checkPresses(), even presses that
+            // did not land on the hittable object. Do the same here without judging the replay hit,
+            // otherwise an earlier object would leave presses for locked objects behind it.
+            for (int i = 0, cursorCount = listener.getCursorsCount(); i < cursorCount; i++) {
+                var cursor = listener.getCursor(i);
+                cursor.latestProcessedDownEventIndex = cursor.downEvents.size();
+            }
+            return false;
+        }
+
+        if (!Config.isNotelockShake()) {
+            return false;
+        }
+
+        return checkNotelockedPresses(listener, hitObject) == PressResult.Shake.INSTANCE;
+    }
+
+    /**
+     * Determines whether a down {@link CursorEvent} landed on this {@link GameObject}, either by the {@link Cursor} that
+     * generated it or by any other {@link Cursor} that was held down at the time of the press.
+     *
+     * @param listener The {@link GameObjectListener} to get {@link Cursor}s from.
+     * @param hitObject The {@link HitObject} associated with this {@link GameObject}.
+     * @param cursorIndex The index of the {@link Cursor} that generated {@code downEvent}.
+     * @param downEvent The down {@link CursorEvent}.
+     * @param cursorCount The number of {@link Cursor}s.
+     * @return {@code true} if {@code downEvent} landed on this {@link GameObject}, {@code false} otherwise.
+     */
+    private boolean isPressOnObject(GameObjectListener listener, HitObject hitObject, int cursorIndex,
+                                    CursorEvent downEvent, int cursorCount) {
+        for (int j = 0; j < cursorCount; j++) {
+            if (cursorIndex == j) {
+                if (isHit(hitObject, downEvent)) {
+                    return true;
+                }
+            } else {
+                var closestEvent = listener.getCursor(j).getClosestEventBefore(downEvent.systemTime);
+
+                if (closestEvent != null && !closestEvent.isActionUp() && isHit(hitObject, closestEvent)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Obtains the shake magnitude for a {@link HitObject}, in screen pixels.
+     *
+     * @param hitObject The {@link HitObject} associated with this {@link GameObject}.
+     * @return The shake magnitude in screen pixels.
+     */
+    protected static float getShakeMagnitude(HitObject hitObject) {
+        return (float) hitObject.getScreenSpaceGameplayRadius() * 8f / HitObject.OBJECT_RADIUS;
+    }
+
+    //endregion
 
     //region Lifetime management
 

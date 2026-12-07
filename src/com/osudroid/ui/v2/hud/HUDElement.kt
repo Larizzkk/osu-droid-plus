@@ -42,11 +42,13 @@ enum class HUDElements(val type: KClass<out HUDElement>) {
     ok_counter(HUDOkCounter::class),
     meh_counter(HUDMehCounter::class),
     miss_counter(HUDMissCounter::class),
+    slider_break_counter(HUDSliderBreakCounter::class),
     bpm_counter(HUDBPMCounter::class),
     notes_per_second_counter(HUDNotesPerSecondCounter::class),
     taps_per_second_counter(HUDTapsPerSecondCounter::class),
     back_button(HUDBackButton::class),
     grade_display(HUDGradeDisplay::class),
+    mods(HUDModsDisplay::class),
     leaderboard(HUDLeaderboard::class),
     cursor_speed(HUDCursorSpeed::class),
     key_counter(HUDKeyCounter::class),
@@ -108,7 +110,13 @@ abstract class HUDElement : UIContainer(), IGameplayEvents {
 
         anchor = data.anchor
         origin = data.origin
-        setScale(data.scale)
+        // Rotation always pivots around the visual center, independently of the origin.
+        rotationCenter = Anchor.Center
+        rotation = data.rotation
+        setScale(
+            data.scale * if (data.flipX) -1f else 1f,
+            data.scale * if (data.flipY) -1f else 1f
+        )
         setPosition(data.position.x, data.position.y)
         setSettings(data.settings)
 
@@ -126,9 +134,12 @@ abstract class HUDElement : UIContainer(), IGameplayEvents {
         type = this::class,
         anchor = anchor,
         origin = origin,
-        scale = (mScaleX + mScaleY) / 2f,
+        scale = (abs(mScaleX) + abs(mScaleY)) / 2f,
         position = Vec2(x, y),
-        settings = getSettings()
+        settings = getSettings(),
+        rotation = rotation,
+        flipX = mScaleX < 0f,
+        flipY = mScaleY < 0f
     )
 
     /**
@@ -290,7 +301,7 @@ abstract class HUDElement : UIContainer(), IGameplayEvents {
 
     private fun applyClosestAnchorOrigin() {
 
-        val drawSize = size * scale
+        val drawSize = Vec2(size.x * abs(scaleX), size.y * abs(scaleY))
         val drawPosition = anchorPosition + position - drawSize * origin
         val parentDrawSize = (parent as UIComponent).size
 
@@ -315,9 +326,10 @@ abstract class HUDElement : UIContainer(), IGameplayEvents {
         }
 
         if (origin != closest) {
-            val previousOriginOffset = -(size * scale * origin)
-            val originOffset = -(size * scale * closest)
+            val previousOriginOffset = -(drawSize * origin)
+            val originOffset = -(drawSize * closest)
             origin = closest
+            rotationCenter = Anchor.Center
             position -= originOffset - previousOriginOffset
         }
     }
@@ -333,8 +345,10 @@ abstract class HUDElement : UIContainer(), IGameplayEvents {
             parent!!.attachChild(connectionLine!!)
         }
 
+        val drawSize = Vec2(size.x * abs(scaleX), size.y * abs(scaleY))
+
         connectionLine!!.fromPoint = anchorPosition
-        connectionLine!!.toPoint = (editorOverlay?.outlinePosition ?: Vec2.Zero) + size * scale * origin
+        connectionLine!!.toPoint = (editorOverlay?.outlinePosition ?: Vec2.Zero) + drawSize * origin
     }
 
     override fun setScaleX(pScaleX: Float) {
@@ -362,6 +376,27 @@ abstract class HUDElement : UIContainer(), IGameplayEvents {
         connectionLine?.detachSelf()
 
         return super.detachSelf()
+    }
+
+    /**
+     * Mirrors the element horizontally, keeping its position.
+     */
+    fun flipHorizontally() {
+        setScale(-scaleX, scaleY)
+    }
+
+    /**
+     * Mirrors the element vertically, keeping its position.
+     */
+    fun flipVertically() {
+        setScale(scaleX, -scaleY)
+    }
+
+    /**
+     * Rotates the element by the specified amount of degrees.
+     */
+    fun rotateBy(degrees: Float) {
+        rotation = (rotation + degrees) % 360f
     }
 
     /**

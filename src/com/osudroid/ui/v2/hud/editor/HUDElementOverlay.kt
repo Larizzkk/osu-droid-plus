@@ -14,6 +14,9 @@ import com.osudroid.utils.updateThread
 import com.reco1l.andengine.component.*
 import org.anddev.andengine.input.touch.TouchEvent
 import ru.nsu.ccfit.zuev.osu.ResourceManager
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sign
 
 class HUDElementOverlay(private val element: HUDElement) : UIConstraintContainer() {
 
@@ -50,6 +53,22 @@ class HUDElementOverlay(private val element: HUDElement) : UIConstraintContainer
             element.restore()
         })
 
+        attachChild(Button(label = "-15°", width = 62f) {
+            element.rotateBy(-15f)
+        })
+
+        attachChild(Button(label = "+15°", width = 62f) {
+            element.rotateBy(15f)
+        })
+
+        attachChild(Button(label = "H") {
+            element.flipHorizontally()
+        })
+
+        attachChild(Button(label = "V") {
+            element.flipVertically()
+        })
+
     }
 
     private val nameText = UIText().apply {
@@ -59,6 +78,8 @@ class HUDElementOverlay(private val element: HUDElement) : UIConstraintContainer
         color = Color4(0xFFF27272)
         text = element.name
     }
+
+    private var shownRotation = Float.NaN
 
 
     init {
@@ -94,11 +115,15 @@ class HUDElementOverlay(private val element: HUDElement) : UIConstraintContainer
      */
     fun updateOutline() {
         // We need to cancel scale center
-        outline.x = element.anchorPositionX + element.x - (element.transformedWidth * element.origin.x)
-        outline.y = element.anchorPositionY + element.y - (element.transformedHeight * element.origin.y)
+        // Mirrored elements report a negative transformed size, the outline is always positive.
+        val width = abs(element.transformedWidth)
+        val height = abs(element.transformedHeight)
 
-        outline.width = element.transformedWidth
-        outline.height = element.transformedHeight
+        outline.x = element.anchorPositionX + element.x - (width * element.origin.x)
+        outline.y = element.anchorPositionY + element.y - (height * element.origin.y)
+
+        outline.width = width
+        outline.height = height
     }
 
 
@@ -111,6 +136,16 @@ class HUDElementOverlay(private val element: HUDElement) : UIConstraintContainer
 
     override fun onManagedUpdate(deltaTimeSec: Float) {
         updateOutline()
+
+        // The name doubles as a readout for the rotation applied from the toolbar.
+        if (shownRotation != element.rotation) {
+            shownRotation = element.rotation
+            nameText.text = if (element.rotation == 0f) {
+                element.name
+            } else {
+                "${element.name} • ${element.rotation.roundToInt()}°"
+            }
+        }
 
         // Ensure that the toolbar does not go out of the screen.
         if (outline.y - toolbar.height < 0f) {
@@ -176,13 +211,13 @@ class HUDElementOverlay(private val element: HUDElement) : UIConstraintContainer
                     deltaY = -deltaY
                 }
 
-                val deltaScaleX = deltaX / element.transformedWidth
-                val deltaScaleY = deltaY / element.transformedHeight
+                val deltaScaleX = deltaX / abs(element.transformedWidth)
+                val deltaScaleY = deltaY / abs(element.transformedHeight)
 
-                val scaleX = (element.scaleX + deltaScaleX).coerceIn(0.5f, 5f)
-                val scaleY = (element.scaleY + deltaScaleY).coerceIn(0.5f, 5f)
+                val scaleX = (abs(element.scaleX) + deltaScaleX).coerceIn(0.5f, 5f)
+                val scaleY = (abs(element.scaleY) + deltaScaleY).coerceIn(0.5f, 5f)
 
-                element.setScale((scaleX + scaleY) / 2f)
+                element.setScale(scaleX * element.scaleX.sign, scaleY * element.scaleY.sign)
                 return true
             }
 
@@ -194,10 +229,16 @@ class HUDElementOverlay(private val element: HUDElement) : UIConstraintContainer
     /**
      * Represents a button in the overlay toolbar.
      */
-    private inner class Button(texture: String, back: Color4 = Color4(0xFF002626), val action: () -> Unit) : UIContainer() {
+    private inner class Button(
+        texture: String? = null,
+        back: Color4 = Color4(0xFF002626),
+        label: String? = null,
+        width: Float = BUTTON_SIZE,
+        val action: () -> Unit
+    ) : UIContainer() {
 
         init {
-            setSize(BUTTON_SIZE, BUTTON_SIZE)
+            setSize(width, BUTTON_SIZE)
             scaleCenter = Anchor.Center
 
             attachChild(UIBox().apply {
@@ -207,13 +248,22 @@ class HUDElementOverlay(private val element: HUDElement) : UIConstraintContainer
                 setSize(1f, 1f)
             })
 
-            attachChild(UISprite().apply {
-                textureRegion = ResourceManager.getInstance().getTexture(texture)
-                anchor = Anchor.Center
-                origin = Anchor.Center
-                relativeSizeAxes = Axes.Both
-                setSize(0.8f, 0.8f)
-            })
+            if (texture != null) {
+                attachChild(UISprite().apply {
+                    textureRegion = ResourceManager.getInstance().getTexture(texture)
+                    anchor = Anchor.Center
+                    origin = Anchor.Center
+                    relativeSizeAxes = Axes.Both
+                    setSize(0.8f, 0.8f)
+                })
+            } else {
+                attachChild(UIText().apply {
+                    font = ResourceManager.getInstance().getFont("smallFont")
+                    text = label.orEmpty()
+                    anchor = Anchor.Center
+                    origin = Anchor.Center
+                })
+            }
         }
 
         override fun onAreaTouched(event: TouchEvent, localX: Float, localY: Float): Boolean {

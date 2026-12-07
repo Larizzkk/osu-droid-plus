@@ -155,24 +155,34 @@ public class OnlineScoring {
                         break;
                     }
 
+                    // Only try again if the submission was never sent.
+                    // This ensures we don't send twice.
+                    boolean canRetry = false;
+
                     try {
                         success = OnlineManager.getInstance().sendRecord(beatmap, recordData, replayPath, record.getPP());
                     } catch (OnlineManager.OnlineManagerException e) {
-                        Debug.e("Login error: " + e.getMessage());
+                        Debug.e("Score submission error: " + e.getMessage());
                         success = false;
+                        canRetry = e.getCause() instanceof PostBuilder.RequestException requestException
+                            && requestException.wasNotSent();
                     }
 
-                    if (OnlineManager.getInstance().getFailMessage().length() > 0) {
-                        ToastLogger.showText(OnlineManager.getInstance().getFailMessage(), true);
-                        if (OnlineManager.getInstance().getFailMessage().equals("Invalid record data"))
-                            i = attemptCount;
-                    } else if (success) {
+                    if (success) {
                         Execution.updateThread(this::updatePanels);
                         OnlineManager mgr = OnlineManager.getInstance();
                         // The submit panel shows the player's overall PP and the
                         // PP that this play earned.
                         panel.show(mgr.getMapRank(), mgr.getRank(), mgr.getScore(), mgr.getAccuracy(),
                                 mgr.getTotalDpp(), mgr.getTotalDppAll(), mgr.getPP(), mgr.getPPGain());
+                        break;
+                    }
+
+                    if (!OnlineManager.getInstance().getFailMessage().isEmpty()) {
+                        ToastLogger.showText(OnlineManager.getInstance().getFailMessage(), true);
+                    }
+
+                    if (!canRetry) {
                         break;
                     }
 

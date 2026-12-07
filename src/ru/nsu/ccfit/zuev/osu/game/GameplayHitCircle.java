@@ -191,6 +191,8 @@ public class GameplayHitCircle extends GameObject {
         approachCircle.setTranslationX(0f);
         circlePiece.clearEntityModifiers();
         approachCircle.clearEntityModifiers();
+        circlePiece.setTranslationX(0f);
+        approachCircle.setTranslationX(0f);
         approachCircle.detachSelf();
 
         if (successfulHit || !circlePiece.isVisible() || circlePiece.getAlpha() == 0) {
@@ -207,11 +209,13 @@ public class GameplayHitCircle extends GameObject {
     }
 
     private void startShake() {
-        if (!Config.isNotelockShake()) {
+        float intensity = Config.getShakeIntensity();
+
+        if (!Config.isNotelockShake() || intensity == 0) {
             return;
         }
 
-        float magnitude = getShakeMagnitude(beatmapCircle);
+        float magnitude = getShakeMagnitude(beatmapCircle) * intensity;
 
         ShakeKt.shake(circlePiece, magnitude);
         ShakeKt.shake(approachCircle, magnitude);
@@ -350,6 +354,10 @@ public class GameplayHitCircle extends GameObject {
     public void onExpire() {
         circlePiece.clearEntityModifiers();
         approachCircle.clearEntityModifiers();
+
+        // Clearing modifiers may interrupt a shake. Reset its translation so it does not leak into the next use.
+        circlePiece.setTranslationX(0f);
+        approachCircle.setTranslationX(0f);
 
         circlePiece.detachSelf();
         approachCircle.detachSelf();

@@ -1,10 +1,9 @@
 package com.osudroid.game
 
 import android.os.SystemClock
+import java.util.BitSet
 
 import org.anddev.andengine.input.touch.TouchEvent
-
-import java.util.BitSet
 
 /**
  * Represents a cursor in gameplay.
@@ -36,8 +35,9 @@ class Cursor {
     var latestProcessedDownEventIndex = 0
 
     /**
-     * The indices of [downEvents] that were claimed by a gameplay object. Without a claim, every
-     * object locked behind the claiming object would also react to the same press.
+     * The indices of [downEvents] that were claimed by a gameplay object.
+     *
+     * Without a claim, every object locked behind the claiming object would also react to the same press.
      */
     private val claimedDownEvents = BitSet()
 
@@ -59,12 +59,18 @@ class Cursor {
     var latestEvent: CursorEvent? = null
         private set
 
-    /** Whether the [CursorEvent] at [index] of [downEvents] was claimed by a gameplay object. */
+    /**
+     * Whether the [CursorEvent] at the given index of [downEvents] was claimed by a gameplay object.
+     *
+     * @param index The index of the [CursorEvent] in [downEvents].
+     */
     fun isDownEventClaimed(index: Int) = claimedDownEvents[index]
 
     /**
-     * Claims the [CursorEvent] at [index] of [downEvents] for a gameplay object, so that other
-     * gameplay objects do not react to it.
+     * Claims the [CursorEvent] at the given index of [downEvents] for a gameplay object, so that other gameplay
+     * objects do not react to it.
+     *
+     * @param index The index of the [CursorEvent] in [downEvents].
      */
     fun claimDownEvent(index: Int) = claimedDownEvents.set(index)
 
@@ -87,6 +93,17 @@ class Cursor {
         }
 
         latestEvent = event
+    }
+
+    /**
+     * Clears [latestEvent] when there are no events in the current tick, so a seek does not
+     * leave a stale event from the previous position behind.
+     */
+    fun clearLatestEvent() {
+        if (events.isEmpty()) {
+            latestEvent?.release()
+            latestEvent = null
+        }
     }
 
     /**
@@ -153,18 +170,6 @@ class Cursor {
         }
 
         return if (r >= 0) events[r] else latestEvent
-    }
-
-    /**
-     * Drops the latest [CursorEvent], so the cursor does not keep reporting a
-     * position that belongs to a part of the map that is no longer being played
-     * (for example after seeking backwards).
-     */
-    fun clearLatestEvent() {
-        if (events.isEmpty()) {
-            latestEvent?.release()
-            latestEvent = null
-        }
     }
 
     /**

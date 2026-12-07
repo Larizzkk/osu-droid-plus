@@ -42,6 +42,7 @@ import com.osudroid.data.DatabaseManager;
 import com.osudroid.ui.v2.game.SliderTickSprite;
 import com.osudroid.ui.v2.hud.elements.HUDLeaderboard;
 import com.osudroid.ui.v2.modmenu.ModIcon;
+import com.osudroid.ui.v2.modmenu.ModMenu;
 import com.osudroid.utils.Execution;
 import com.reco1l.andengine.Cameras;
 import com.reco1l.andengine.UIEngine;
@@ -695,11 +696,6 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
     }
 
     private boolean loadGame(final BeatmapInfo beatmapInfo, final String rFile, final ModHashMap mods, @Nullable CoroutineScope scope) {
-        if (!SecurityUtils.verifyFileIntegrity(GlobalManager.getInstance().getMainActivity())) {
-            ToastLogger.showText(com.osudroid.resources.R.string.file_integrity_tampered, true);
-            return false;
-        }
-
         if (scope != null) {
             ensureActive(scope.getCoroutineContext());
         }
@@ -1110,6 +1106,9 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         isHUDEditorMode = isHUDEditor;
         startedFromHUDEditor = isHUDEditor;
         resetPlayfieldSizeScale();
+
+        // The mod menu may still be calculating, for example when a multiplayer match starts while it is open.
+        ModMenu.INSTANCE.cancelCalculationJob();
 
         // The HUD board must follow the Leaderboard settings, not a mode the player
         // happened to switch to manually in the song menu.
@@ -1533,12 +1532,11 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         String playname = Config.getOnlineUsername();
 
         if (GameHelper.isAutoplay() || replaying) {
-            var metadata = playableBeatmap.getMetadata();
             playname = replaying ? GlobalManager.getInstance().getScoring().getReplayStat().getPlayerName() : "osu!";
 
             if (!Config.isHideReplayMarquee()) {
                 var replayText = new ChangeableText(0, 0, ResourceManager.getInstance().getFont("font"), "", 1000);
-                replayText.setText("Watching " + playname + " play " + metadata.artist + " - " + metadata.title + " [" + metadata.version + "]");
+                replayText.setText("Watching " + playname + " play " + lastBeatmapInfo.getArtistText() + " - " + lastBeatmapInfo.getTitleText() + " [" + lastBeatmapInfo.getVersion() + "]");
                 replayText.registerEntityModifier(new LoopEntityModifier(new MoveXModifier(40f, Config.getRES_WIDTH() + 5, -replayText.getWidth() - 5)));
                 replayText.setPosition(0, 140);
                 replayText.setAlpha(0.7f);
@@ -1738,6 +1736,8 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
             touchOptions.setRunOnUpdateThread(true);
             touchOptions.setProcessHistoricalEvents(Config.isHighPrecisionInput());
             touchOptions.setUseRawPointer(Config.isHighPrecisionInput());
+            // Gameplay only needs each touch event's time, which is carried without retaining a MotionEvent copy.
+            touchOptions.setRetainMotionEvent(false);
 
             var touchController = engine.getTouchController();
             touchController.applyTouchOptions(touchOptions);
@@ -2132,13 +2132,6 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
             expiredObjects.clear();
         }
 
-        updatePassiveObjects(dt);
-        updateActiveObjects(dt);
-
-        if (judgeableObject != null && (GameHelper.isAutoplay() || GameHelper.isAutopilot())) {
-            autoCursor.moveToObject(judgeableObject, gameplayClock.getCurrentTime(), this);
-        }
-
         if (videoEnabled && video != null && gameplayClock.getCurrentTime() >= videoOffset)
         {
             if (!videoStarted) {
@@ -2193,8 +2186,6 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
 
             final Color4 comboColor = getComboColor(obj);
 
-            GameObject gameObject = null;
-
             if (obj instanceof HitCircle parsedCircle) {
                 final var gameplayCircle = GameObjectPool.getInstance().getCircle();
 
@@ -2210,8 +2201,6 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
                 if (replaying) {
                     gameplayCircle.setReplayData(replay.objectData[gameplayCircle.getId()]);
                 }
-
-                gameObject = gameplayCircle;
             } else if (obj instanceof Spinner parsedSpinner) {
                 final float rps = 2 + 2 * playableBeatmap.getDifficulty().od / 10f;
                 final var gameplaySpinner = GameObjectPool.getInstance().getSpinner();
@@ -2227,8 +2216,6 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
                 if (replaying) {
                     gameplaySpinner.setReplayData(replay.objectData[gameplaySpinner.getId()]);
                 }
-
-                gameObject = gameplaySpinner;
             } else if (obj instanceof Slider parsedSlider) {
                 final var gameplaySlider = GameObjectPool.getInstance().getSlider();
 
@@ -2248,12 +2235,6 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
                     if (gameplaySlider.getReplayData().tickSet == null)
                         gameplaySlider.getReplayData().tickSet = new BitSet();
                 }
-
-                gameObject = gameplaySlider;
-            }
-
-            if (gameObject != null) {
-                gameObject.update(lifetimeDt);
             }
 
             if (!(obj instanceof Spinner) && nextObj != null && !(nextObj instanceof Spinner) && !obj.isLastInCombo()) {
@@ -2261,7 +2242,14 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
             }
         }
 
-        if (GameHelper.isPerfect() && stat.getHit100() + stat.getHit50() + stat.getMisses() > 0) {
+        updatePassiveObjects(dt);
+        updateActiveObjects(dt);
+
+        if (judgeableObject != null && (GameHelper.isAutoplay() || GameHelper.isAutopilot())) {
+            autoCursor.moveToObject(judgeableObject, gameplayClock.getCurrentTime(), this);
+        }
+
+        if (isPerfectFailConditionMet()) {
             gameover();
 
             if (!Multiplayer.isMultiplayer) {
@@ -2368,7 +2356,8 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
                         Multiplayer.log("Match ended, moving to results scene.");
                         Multiplayer.roomScene.getChat().show();
 
-                        Execution.async(() -> Execution.runSafe(() -> RoomAPI.submitFinalScore(stat.toJson())));
+                        Multiplayer.session.enterResults();
+                        Execution.runSafe(() -> RoomAPI.submitFinalScore(stat.toJson()));
 
                         ToastLogger.showText("Loading room statistics...", false);
                     }
@@ -2389,6 +2378,7 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
             touchOptions.setRunOnUpdateThread(true);
             touchOptions.setProcessHistoricalEvents(false);
             touchOptions.setUseRawPointer(false);
+            touchOptions.setRetainMotionEvent(true);
             engine.getTouchController().applyTouchOptions(touchOptions);
 
             // Enable screen dimming
@@ -2680,6 +2670,19 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         }
     }
 
+    /**
+     * Leaves the multiplayer round this player is in, returning them to the room. If the round was being played,
+     * its score is submitted as it stands, since the round is over for this player.
+     * <p>
+     * The score is submitted at most once per round, so this can be called more than once and from any thread.
+     */
+    public void leaveMultiplayerRound() {
+        // A room is kept while reconnecting, so the score is queued until the connection is back.
+        if (Multiplayer.session.leaveRound() && Multiplayer.isConnected()) {
+            Execution.runSafe(() -> RoomAPI.submitFinalScore(stat.toJson()));
+        }
+    }
+
     public void quit() {
         PluginManager.getInstance().destroyGameplay();
 
@@ -2689,6 +2692,7 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         touchOptions.setRunOnUpdateThread(true);
         touchOptions.setProcessHistoricalEvents(false);
         touchOptions.setUseRawPointer(false);
+        touchOptions.setRetainMotionEvent(true);
 
         var touchController = engine.getTouchController();
         touchController.applyTouchOptions(touchOptions);
@@ -2710,6 +2714,8 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         scene = new GameUIScene();
 
         if (Multiplayer.isMultiplayer) {
+            leaveMultiplayerRound();
+
             releaseVideo();
 
             var songService = GlobalManager.getInstance().getSongService();
@@ -3202,9 +3208,9 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
             }
 
             for (int i = 0; i < tagCursors.size(); i++) {
-                final AutoplayStyle cursorStyle = tagBattle && style != null
-                    ? battleStyle(style, i)
-                    : style;
+                final AutoplayStyle cursorStyle = style == null
+                    ? null
+                    : (tagBattle ? battleStyle(style, i) : tagCursorStyle(style, i));
                 tagCursors.get(i).applyStyleLive(
                     cursorStyle,
                     tagQueues.get(i),
@@ -3285,9 +3291,12 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
             var cursor = new AutoCursor();
 
             // Battle cursors need different movers, otherwise every cursor follows
-            // the exact same path and the mode looks like a single cursor.
+            // the exact same path and the mode looks like a single cursor. Otherwise each
+            // Tag cursor uses its own configured mover, falling back to the shared style.
             if (tagBattle) {
                 cursor.setAutoplayStyle(battleStyle(baseStyle, cursorIndex));
+            } else {
+                cursor.setAutoplayStyle(tagCursorStyle(baseStyle, cursorIndex));
             }
 
             cursor.setDifficulty(preempt, GameHelper.getSpeedMultiplier(), radius);
@@ -3300,6 +3309,15 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         }
 
         autoCursor = tagCursors.isEmpty() ? null : tagCursors.get(0);
+    }
+
+    /**
+     * Mover of a single Tag cursor: its own setting (Movements → Tag cursor N mover) when set,
+     * otherwise the shared [autoplayStyle], mirroring danser-go's per-cursor mover list.
+     */
+    private static AutoplayStyle tagCursorStyle(AutoplayStyle base, int index) {
+        final String value = Config.getString("danserTagMover" + (index + 1), "");
+        return value == null || value.isEmpty() ? base : AutoplayStyle.fromValue(value);
     }
 
     /** Cycles the available movers so every Battle cursor races on its own path. */
@@ -3545,9 +3563,9 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
 
     public boolean onSceneTouchEvent(final Scene pScene, final TouchEvent event) {
         float offset = previousFrameTime > 0
-                ? (event.getMotionEvent().getEventTime() - previousFrameTime) * GameHelper.getSpeedMultiplier()
+                ? (event.getEventTime() - previousFrameTime) * GameHelper.getSpeedMultiplier()
                 : 0;
-        int eventTime = (int) (gameplayClock.getCurrentTime() * 1000 + offset);
+        int eventTime = Math.round(gameplayClock.getCurrentTime() * 1000 + offset);
 
         if (replaying || isGameOver) {
             return false;
@@ -3674,7 +3692,7 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
                 cursor.addEvent(upEvent);
 
                 if (replay != null) {
-                    replay.addUp((int) time, i);
+                    replay.addUp(Math.round(time), i);
                 }
             }
 
@@ -3700,10 +3718,6 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
             // Setting a delay of 300ms minimum for the player to tap back button again.
             if (lastBackPressTime > 0 && realTimeElapsed - lastBackPressTime > Math.max(300, Config.getBackButtonPressTime() * 1.5f))
             {
-                // Room being null can happen when the player disconnects from socket while playing
-                if (Multiplayer.isConnected())
-                    Execution.async(() -> Execution.runSafe(() -> RoomAPI.submitFinalScore(stat.toJson())));
-
                 Multiplayer.log("Player left the match.");
                 quit();
                 return;
@@ -3752,6 +3766,10 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         UIEngine.getCurrent().getOverlay().setChildScene(menu.getScene(), false, false, true);
     }
 
+    private boolean isPerfectFailConditionMet() {
+        return GameHelper.isPerfect() && stat.getHit100() + stat.getHit50() + stat.getMisses() > 0;
+    }
+
     public void gameover() {
 
         if (isGameOver) {
@@ -3771,10 +3789,7 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         }
 
         if (Multiplayer.isMultiplayer) {
-            if (Multiplayer.isConnected()) {
-                Multiplayer.log("Player has lost, moving to room scene.");
-                Execution.async(() -> Execution.runSafe(() -> RoomAPI.submitFinalScore(stat.toJson())));
-            }
+            Multiplayer.log("Player has lost, moving to room scene.");
             quit();
             return;
         }
@@ -3782,7 +3797,7 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         stopLoopingSamples();
         SongService songService = GlobalManager.getInstance().getSongService();
 
-        if (GameHelper.isPerfect()) {
+        if (isPerfectFailConditionMet()) {
             if (video != null) {
                 video.pause();
             }
@@ -4837,9 +4852,9 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         }
 
         // Suppress hitsounds for slider objects (head, ticks, repeats) that have already passed the seek target.
-        // Objects are spawned in the same frame as seekTo runs, but updated in the next frame,
-        // so the flag must survive 2 update frames.
-        postSeekFrameCount = 2;
+        // seekTo runs on the update thread before the scene update, so objects are spawned and updated in the same
+        // frame, and the flag only needs to survive that update frame.
+        postSeekFrameCount = 1;
     }
 
     private void reconstructStatAtTime(float targetMs) {
@@ -5260,11 +5275,6 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         // Reused buffer to avoid allocations.
         private final float[] fastPathSurfaceCoords = new float[2];
 
-        // Stable fallback cache per pointer (surface space).
-        private final boolean[] fastPathHasStableSnapshot = new boolean[CursorCount];
-        private final float[] fastPathLastStableX = new float[CursorCount];
-        private final float[] fastPathLastStableY = new float[CursorCount];
-
         public GameUIScene() {
             super();
 
@@ -5350,7 +5360,6 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
                 sprite.setShowing(isUpdatePathDown);
 
                 if (!isUpdatePathDown) {
-                    fastPathHasStableSnapshot[i] = false;
                     continue;
                 }
 
@@ -5360,16 +5369,8 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
 
                 ++updatePathActiveCount;
 
-                if (tryReadRawPointer(i)) {
-                    fastPathLastStableX[i] = fastPathSurfaceCoords[0];
-                    fastPathLastStableY[i] = fastPathSurfaceCoords[1];
-                    fastPathHasStableSnapshot[i] = true;
-                } else if (fastPathHasStableSnapshot[i]) {
-                    // Revert to latest stable coordinates if read fails.
-                    fastPathSurfaceCoords[0] = fastPathLastStableX[i];
-                    fastPathSurfaceCoords[1] = fastPathLastStableY[i];
-                } else {
-                    // No stable sample yet. Keep update thread position.
+                if (!touchController.getRawPointerSurfacePosition(i, fastPathSurfaceCoords)) {
+                    // Keep update thread position.
                     continue;
                 }
 
@@ -5379,37 +5380,6 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
 
                 sprite.setPosition(sceneCoords[0], sceneCoords[1]);
             }
-        }
-
-        private boolean tryReadRawPointer(int pointerId) {
-            var touchController = engine.getTouchController();
-
-            if (touchController == null) {
-                return false;
-            }
-
-            for (int attempt = 0; attempt < 2; ++attempt) {
-                int versionBefore = touchController.getRawPointerVersion(pointerId);
-
-                // An odd version means the main thread is updating this pointer, so we wait.
-                if ((versionBefore & 1) != 0) {
-                    continue;
-                }
-
-                float x = touchController.getRawPointerSurfaceX(pointerId);
-                float y = touchController.getRawPointerSurfaceY(pointerId);
-
-                int versionAfter = touchController.getRawPointerVersion(pointerId);
-
-                if (versionBefore == versionAfter && (versionAfter & 1) == 0) {
-                    // Successfully read a consistent snapshot.
-                    fastPathSurfaceCoords[0] = x;
-                    fastPathSurfaceCoords[1] = y;
-                    return true;
-                }
-            }
-
-            return false;
         }
     }
 }

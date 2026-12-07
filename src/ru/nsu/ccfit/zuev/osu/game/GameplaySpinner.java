@@ -141,10 +141,15 @@ public class GameplaySpinner extends GameObject {
         metreRegion.setTexturePosition(0, metreRegionOriginalHeight);
         metre.setHeight(0);
         
-        scene.attachChild(spinText, 0);
+        // Appended instead of inserted at index 0: the triangle background shares this scene,
+        // and inserting at 0 put the spinner behind it. The order below keeps the previous
+        // bottom-to-top layering (background, metre, circle, approach circle, text).
+        scene.attachChild(background);
+        scene.attachChild(metre);
+        scene.attachChild(circle);
 
         if (!GameHelper.isHidden()) {
-            scene.attachChild(approachCircle, 0);
+            scene.attachChild(approachCircle);
             approachCircle.setAlpha(0);
 
             approachCircle.beginAbsoluteSequence(hitTime, sequence -> sequence
@@ -154,9 +159,7 @@ public class GameplaySpinner extends GameObject {
                     .scaleTo(0, duration));
         }
 
-        scene.attachChild(circle, 0);
-        scene.attachChild(metre, 0);
-        scene.attachChild(background, 0);
+        scene.attachChild(spinText);
 
         float fadeDuration = timePreempt * 0.25f;
         float fadeInStartTime = hitTime - fadeDuration;
