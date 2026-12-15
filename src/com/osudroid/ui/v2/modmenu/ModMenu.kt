@@ -233,7 +233,9 @@ object ModMenu : UIScene() {
 
                     ModType.entries.forEach { type ->
                         val sectionName = StringTable.get(type.stringId)
-                        val sectionToggles = mods.filter { it !is IMigratableMod && it.isUserPlayable && it.type == type }.map { ModMenuToggle(it) }
+                        val sectionToggles = mods.filter {
+                            it !is IMigratableMod && it.isUserPlayable && it.type == type && !it.isLazerMod
+                        }.map { ModMenuToggle(it) }
 
                         if (sectionToggles.isEmpty()) {
                             return@forEach
@@ -242,6 +244,21 @@ object ModMenu : UIScene() {
                         modToggles.addAll(sectionToggles)
 
                         val section = ModMenuSection(sectionName, sectionToggles)
+
+                        +section
+                        modSections.add(section)
+                    }
+
+                    // Mods ported from osu!lazer are grouped into a dedicated section at the end of
+                    // the list instead of their usual ModType section.
+                    val lazerToggles = mods
+                        .filter { it !is IMigratableMod && it.isUserPlayable && it.isLazerMod }
+                        .map { ModMenuToggle(it) }
+
+                    if (lazerToggles.isNotEmpty()) {
+                        modToggles.addAll(lazerToggles)
+
+                        val section = ModMenuSection("Lazer", lazerToggles)
 
                         +section
                         modSections.add(section)
@@ -392,6 +409,7 @@ object ModMenu : UIScene() {
             applyResults {
                 // This is needed to give the mod a reference to the beatmap's default difficulty values.
                 enabledMods.ofType<ModDifficultyAdjust>()?.setDefaultDifficulty(beatmap.difficulty)
+                enabledMods.ofType<ModPractice>()?.setBeatmapBounds(beatmap)
 
                 customizationMenu.updateComponents()
 
@@ -453,6 +471,7 @@ object ModMenu : UIScene() {
     }
 
     fun back(updatePlayerMods: Boolean) {
+        customizationMenu.stopPracticePreview()
 
         if (Multiplayer.isConnected) {
             val gameScene = GlobalManager.getInstance().gameScene

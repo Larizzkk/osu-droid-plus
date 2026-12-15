@@ -1,5 +1,6 @@
 package com.osudroid.ui.v2.modmenu
 
+import android.os.SystemClock
 import com.osudroid.multiplayer.Multiplayer
 import com.reco1l.andengine.*
 import com.reco1l.andengine.component.*
@@ -11,7 +12,10 @@ import com.reco1l.framework.*
 import com.reco1l.framework.math.*
 import com.osudroid.mods.*
 import com.osudroid.mods.settings.*
+import kotlin.math.roundToInt
 import kotlin.reflect.KClass
+import ru.nsu.ccfit.zuev.osu.Config
+import ru.nsu.ccfit.zuev.osu.GlobalManager
 import ru.nsu.ccfit.zuev.osu.ResourceManager
 
 class ModCustomizationMenu : UIModal(
@@ -39,6 +43,92 @@ class ModCustomizationMenu : UIModal(
     private val modSettingsContainer: UILinearContainer = card[0]!!
     private val modSettingComponents = mutableListOf<IModSettingComponent<*>>()
 
+    private var lastPreviewTime = Float.NaN
+    private var pendingPreviewTime = Float.NaN
+    private var pendingPreviewAt = 0L
+    private var isPreviewing = false
+
+    init {
+        onUpdateTick = { updatePracticePreview() }
+    }
+
+    override fun onShow() {
+        super.onShow()
+
+        lastPreviewTime = Float.NaN
+        pendingPreviewTime = Float.NaN
+        isPreviewing = false
+        previewPracticeStart()
+    }
+
+    override fun onHide() {
+        super.onHide()
+
+        pendingPreviewTime = Float.NaN
+        lastPreviewTime = Float.NaN
+        stopPracticePreview()
+    }
+
+    /**
+     * Stops the practice preview and restores the normal song menu preview.
+     */
+    fun stopPracticePreview() {
+        if (!isPreviewing) {
+            return
+        }
+
+        isPreviewing = false
+
+        val songMenu = GlobalManager.getInstance().songMenu ?: return
+        val beatmap = GlobalManager.getInstance().selectedBeatmap
+
+        if (Config.isPlayMusicPreview() && beatmap != null) {
+            songMenu.playMusic(beatmap.audioPath, beatmap.previewTime)
+        } else {
+            songMenu.stopMusic()
+        }
+    }
+
+    private fun updatePracticePreview() {
+        if (!isVisible || Multiplayer.isMultiplayer) {
+            return
+        }
+
+        val practice = ModMenu.enabledMods.ofType<ModPractice>() ?: return
+        val startTime = practice.startTime
+
+        if (startTime != lastPreviewTime) {
+            lastPreviewTime = startTime
+            pendingPreviewTime = startTime
+            pendingPreviewAt = SystemClock.uptimeMillis()
+            return
+        }
+
+        if (pendingPreviewTime.isNaN() || SystemClock.uptimeMillis() - pendingPreviewAt < 150L) {
+            return
+        }
+
+        val time = pendingPreviewTime
+        pendingPreviewTime = Float.NaN
+        previewPracticeStart(time)
+    }
+
+    private fun previewPracticeStart() {
+        previewPracticeStart(ModMenu.enabledMods.ofType<ModPractice>()?.startTime ?: return)
+    }
+
+    private fun previewPracticeStart(startTime: Float) {
+        if (Multiplayer.isMultiplayer || !Config.isPlayMusicPreview()) {
+            return
+        }
+
+        val beatmap = GlobalManager.getInstance().selectedBeatmap ?: return
+        val songMenu = GlobalManager.getInstance().songMenu ?: return
+
+        isPreviewing = true
+        songMenu.playMusic(beatmap.audioPath, (startTime * 1000).roundToInt().coerceAtLeast(0))
+    }
+
 
     //region Mods
 
@@ -58,6 +148,10 @@ class ModCustomizationMenu : UIModal(
     fun onModRemoved(mod: Mod) {
         modSettings[mod::class]?.detachSelf()
         modSettings.remove(mod::class)
+
+        if (mod is ModPractice) {
+            stopPracticePreview()
+        }
     }
 
     fun isEmpty() = modSettings.isEmpty()
