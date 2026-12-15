@@ -225,8 +225,35 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
     private CursorEntity[] cursorSprites;
 
     private AutoCursor autoCursor;
+    /** Reused point for aim-error samples of the auto cursor. */
+    private final PointF autoCursorPoint = new PointF();
+
+    /**
+     * Cursor position for the aim error meter. Autoplay and autopilot move the cursor
+     * with the auto cursor, so touch positions must not be used there. Relax still
+     * moves the cursor with the player's finger, so it keeps the touch path.
+     */
+    private PointF getAimErrorCursorPosition(int nearestCursorId) {
+        if (GameHelper.isAutoplay() || GameHelper.isAutopilot()) {
+            if (autoCursor == null) {
+                return null;
+            }
+            autoCursorPoint.set(autoCursor.getX(), autoCursor.getY());
+            return autoCursorPoint;
+        }
+        if (nearestCursorId >= 0) {
+            var event = cursors[nearestCursorId].getLatestNonUpEvent();
+            if (event != null) {
+                return event.position;
+            }
+        }
+        return null;
+    }
     // Danser-go TAG: every cursor owns a slice of the object queue.
     private final List<AutoCursor> tagCursors = new ArrayList<>();
+
+    /** Reused buffer for the Barrel Roll touch transform (update thread only). */
+    private final float[] barrelRollTouchCoords = new float[2];
     private final List<HitObject[]> tagQueues = new ArrayList<>();
     // Danser-go Battle: every cursor plays the whole map instead of a slice.
     private boolean tagBattle;
@@ -248,7 +275,12 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
     private float bgBaseY = 0f;
     private float parallaxPosX = 0f;
     private float parallaxPosY = 0f;
-    private float parallaxLastTime = -1f;
+    /** The sprite that is actually on screen: beatmap background or video. */
+    private Shape parallaxBackground = null;
+    private boolean parallaxApplied = false;
+    /** Maximum allowed shift in each axis, computed with the overscan margin. */
+    private float parallaxMaxX = 0f;
+    private float parallaxMaxY = 0f;
     /** osu!stable letterbox-in-breaks bars (top/bottom black strips). */
     private Rectangle letterboxTop, letterboxBottom;
     private ComboBurst comboBurst;
@@ -268,6 +300,13 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
 
     public HitWindow hitWindow;
     private ModHashMap lastMods;
+    /**
+     * The mods as selected by the player, before the timewarp cheat is converted into the Custom
+     * Speed mod. Used to rebuild the gameplay mods on restart without applying the conversion twice.
+     */
+    private ModHashMap lastBaseMods;
+    /** The circle size forced by the Circle Size cheat on the last conversion, or -1 when disabled. */
+    private float lastCheatCircleSize = -1f;
 
     private final AtomicInteger loadingRequestId = new AtomicInteger(0);
     private CompletableFuture<?> loadingPipeline;
@@ -653,18 +692,32 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
                 ? Config.getRES_HEIGHT() / background.getHeight()
                 : Config.getRES_WIDTH() / background.getWidth();
 
-        // Extra 10% when parallax is on, so the shift never exposes an edge.
+        // Extra overscan proportional to the parallax amount, so the shift never
+        // exposes an edge and the strength setting affects gameplay and menu alike.
+        float parallaxStrength = Math.max(0f, Math.min(1f, Config.getInt("parallaxStrength", 10) / 100f));
         if (Config.isParallaxEnabled()) {
-            factor *= 1.1f;
+            factor *= 1f + 0.1f * parallaxStrength;
         }
 
+        // Scale around the sprite centre (RectangularShape default), so the
+        // unscaled-width centring below leaves the scaled background centred.
+        background.setScaleCenter(background.getWidth() / 2f, background.getHeight() / 2f);
         background.setScale(factor);
         background.setPosition((Config.getRES_WIDTH() - background.getWidth()) / 2f, (Config.getRES_HEIGHT() - background.getHeight()) / 2f);
+        parallaxBackground = background;
         bgBaseX = background.getX();
         bgBaseY = background.getY();
         parallaxPosX = 0f;
         parallaxPosY = 0f;
-        parallaxLastTime = -1f;
+        parallaxApplied = false;
+        float scaledW = background.getWidth() * factor;
+        float scaledH = background.getHeight() * factor;
+        float marginX = Math.max(0f, (scaledW - Config.getRES_WIDTH()) * 0.5f);
+        float marginY = Math.max(0f, (scaledH - Config.getRES_HEIGHT()) * 0.5f);
+        parallaxMaxX = Config.isParallaxEnabled()
+                ? Math.min(0.05f * Config.getRES_WIDTH() * parallaxStrength, marginX) : 0f;
+        parallaxMaxY = Config.isParallaxEnabled()
+                ? Math.min(0.05f * Config.getRES_HEIGHT() * parallaxStrength, marginY) : 0f;
         scene.setBackground(new EntityBackground(background));
         if (triangleBg != null) {
             triangleBg.setBackgroundPath(ResourceManager.getInstance().getLoadedBackgroundPath());
@@ -744,11 +797,16 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         // Ensure that only relevant mods are applied.
         mods.values().removeIf(m -> !m.isRelevant());
 
-        boolean differentPlayableBeatmap = shouldParseBeatmap || lastMods == null || !lastMods.equals(mods);
+        float cheatCircleSize = Config.isCheatCircleSize() ? Config.getCheatCircleSize() : -1f;
+
+        boolean differentPlayableBeatmap = shouldParseBeatmap || lastMods == null || !lastMods.equals(mods)
+            || cheatCircleSize != lastCheatCircleSize;
 
         var playableBeatmap = differentPlayableBeatmap
-            ? parsedBeatmap.createDroidPlayableBeatmap(mods.values())
+            ? createPlayableBeatmap(mods, cheatCircleSize)
             : this.playableBeatmap;
+
+        lastCheatCircleSize = cheatCircleSize;
 
         this.playableBeatmap = playableBeatmap;
 
@@ -874,9 +932,14 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
             ensureActive(scope.getCoroutineContext());
         }
 
-        GlobalManager.getInstance().getSongService().preLoad(audioFilePath, GameHelper.getSpeedMultiplier(),
-            GameHelper.getSpeedMultiplier() != 1f &&
-                (Config.isShiftPitchInRateChange() || mods.contains(ModNightCore.class) || mods.contains(ModOldNightCore.class)));
+        // Adaptive Speed adjusts the rate at runtime, so its own pitch setting takes precedence.
+        var adaptiveSpeedMod = mods.ofType(ModAdaptiveSpeed.class);
+        boolean adjustPitch = adaptiveSpeedMod != null
+            ? adaptiveSpeedMod.getAdjustPitch()
+            : !mods.contains(ModDaycore.class) && GameHelper.getSpeedMultiplier() != 1f &&
+                (Config.isShiftPitchInRateChange() || mods.contains(ModNightCore.class) || mods.contains(ModOldNightCore.class));
+
+        GlobalManager.getInstance().getSongService().preLoad(audioFilePath, GameHelper.getSpeedMultiplier(), adjustPitch);
 
         gameplayClock.setRate(GameHelper.getSpeedMultiplier());
 
@@ -926,7 +989,9 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
 
         gameplayClock.setGameplayStartTime(skipTargetTime);
         gameplayClock.seek(Math.min(0, skipTargetTime));
-        skipTime = skipTargetTime - 1;
+
+        var practiceMod = mods.ofType(ModPractice.class);
+        skipTime = practiceMod != null && practiceMod.getStartTime() > 0f ? -1 : skipTargetTime - 1;
 
         // Some beatmaps specify a current lead-in time, which overrides the default lead-in time above.
         float leadIn = playableBeatmap.getGeneral().audioLeadIn / 1000f;
@@ -1096,6 +1161,49 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         startGame(null, null, null);
     }
 
+    /**
+     * Applies the timewarp cheat as the Custom Speed mod when the corresponding cheat setting is
+     * enabled, so the rate is also applied to (and saved with) the Custom Speed mod.
+     */
+    private static void applyTimewarpAsCustomSpeed(ModHashMap mods) {
+        if (!Config.isCheatTimewarpAsCustomSpeed()) {
+            return;
+        }
+
+        float rate = Config.getCheatTimewarpRateRaw();
+
+        if (rate == 1f) {
+            return;
+        }
+
+        var customSpeed = mods.ofType(ModCustomSpeed.class);
+
+        if (customSpeed != null) {
+            customSpeed.setTrackRateMultiplier(customSpeed.getTrackRateMultiplier() * rate);
+        } else {
+            // Bypass the incompatibility check so the cheat can stack with other rate mods.
+            mods.putWithoutIncompatibilityCheck(new ModCustomSpeed(rate));
+        }
+    }
+
+    /**
+     * Builds the playable beatmap, injecting the Circle Size cheat without leaking it into the
+     * mods used for scoring, PP and the saved replay.
+     */
+    private DroidPlayableBeatmap createPlayableBeatmap(ModHashMap mods, float cheatCircleSize) {
+        var conversionMods = new ArrayList<Mod>(mods.values());
+
+        if (cheatCircleSize >= 0) {
+            conversionMods.add(new ModCheatCircleSize(cheatCircleSize));
+        }
+
+        // Convert with the cheat mod, but keep the playable beatmap's mod list clean so the
+        // cheat never reaches scoring, PP or the saved replay.
+        var converted = parsedBeatmap.convert(GameMode.Droid, conversionMods, null);
+
+        return new DroidPlayableBeatmap(converted, mods.values());
+    }
+
 
     public void startGame(BeatmapInfo beatmapInfo, String replayFile, ModHashMap mods) {
         startGame(beatmapInfo, replayFile, mods, false);
@@ -1201,7 +1309,16 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
             modsToUse = new ModHashMap();
             modsToUse.put(ModAutoplay.class);
         } else {
-            modsToUse = mods != null ? mods.deepCopy() : lastMods;
+            // On restart, rebuild the gameplay mods from the player's selection so the timewarp
+            // conversion is applied exactly once, even if the cheat settings changed.
+            modsToUse = mods != null
+                ? mods.deepCopy()
+                : lastBaseMods != null ? lastBaseMods.deepCopy() : lastMods;
+
+            if (modsToUse != null) {
+                lastBaseMods = modsToUse.deepCopy();
+                applyTimewarpAsCustomSpeed(modsToUse);
+            }
         }
 
         GameLoaderScene scene = new GameLoaderScene(this, beatmapToUse, modsToUse, isRestart);
@@ -1304,7 +1421,7 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
 
         stat = new StatisticV2();
         stat.setMod(lastMods);
-        GameState.setActiveMods(lastMods == null ? "" : lastMods.serializeMods(true, false));
+        GameState.setActiveMods(getModAcronymString(lastMods));
         stat.migrateLegacyMods(parsedBeatmap.getDifficulty());
         stat.calculateModScoreMultiplier(parsedBeatmap.getDifficulty());
         // Legacy behaviour: Relax and Autopilot still let the player die (their HP
@@ -1335,10 +1452,32 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         GameHelper.setTraceable(lastMods.ofType(ModTraceable.class));
         GameHelper.setFlashlight(Config.isCheatFlRemover() ? null : lastMods.ofType(ModFlashlight.class));
         GameHelper.setGravity(lastMods.ofType(ModGravity.class));
+        GameHelper.setBarrelRoll(lastMods.ofType(ModBarrelRoll.class));
+        var adaptiveSpeedForPlay = lastMods.ofType(ModAdaptiveSpeed.class);
+        GameHelper.setAdaptiveSpeed(adaptiveSpeedForPlay);
+
+        if (adaptiveSpeedForPlay != null) {
+            // The beatmap is not converted again when restarting with the same mods, so the
+            // dynamic rate state has to be reset explicitly. The preceding end times are keyed
+            // by hit object instances, which are only available from the playable beatmap.
+            adaptiveSpeedForPlay.prepare(playableBeatmap);
+            adaptiveSpeedForPlay.reset();
+        }
+
+        var missSpeedForPlay = lastMods.ofType(ModMissSpeed.class);
+        GameHelper.setMissSpeed(missSpeedForPlay);
+
+        if (missSpeedForPlay != null) {
+            missSpeedForPlay.reset();
+        }
+
+        GameHelper.setAccuracyChallenge(lastMods.ofType(ModAccuracyChallenge.class));
         GameHelper.setRelax(lastMods.ofType(ModRelax.class));
         GameHelper.setAutopilot(lastMods.ofType(ModAutopilot.class));
         GameHelper.setAutoplay(lastMods.ofType(ModAutoplay.class));
+        GameHelper.setSpunOut(lastMods.ofType(ModSpunOut.class));
         GameHelper.setSuddenDeath(lastMods.ofType(ModSuddenDeath.class));
+        GameHelper.setTargetPractice(lastMods.ofType(ModTargetPractice.class));
         GameHelper.setPerfect(lastMods.ofType(ModPerfect.class));
         GameHelper.setSynesthesia(lastMods.ofType(ModSynesthesia.class));
         GameHelper.setScoreV2(lastMods.ofType(ModScoreV2.class));
@@ -1354,7 +1493,14 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
 
             if (Config.isCheatAimAssist()) active.append("Aim Assist ");
             if (Config.isCheatTapAssist()) active.append("Tap Assist ");
-            if (Config.isCheatTimewarp()) active.append("Timewarp ").append(Config.getCheatTimewarpRate()).append("x ");
+            if (Config.isCheatTimewarp()) {
+                active.append("Timewarp ").append(Config.getCheatTimewarpRateRaw()).append("x ");
+
+                if (Config.isCheatTimewarpAsCustomSpeed()) {
+                    active.append("(CS) ");
+                }
+            }
+            if (Config.isCheatCircleSize()) active.append("CS ").append(Config.getCheatCircleSize()).append(" ");
             if (Config.isCheatHdRemover()) active.append("HD Remover ");
             if (Config.isCheatFlRemover()) active.append("FL Remover ");
 
@@ -1377,6 +1523,7 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         metronome = null;
         if ((Config.getMetronomeSwitch() == 1 && GameHelper.isNightCore())
                 || (GameHelper.isMuted() && GameHelper.getMuted().isEnableMetronome())
+                || (GameHelper.getTargetPractice() != null && GameHelper.getTargetPractice().isMetronome())
                 || Config.getMetronomeSwitch() == 2) {
             metronome = new Metronome();
         }
@@ -1399,8 +1546,9 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         // TODO passive objects
         if ((replaying || Config.isShowCursor()) && !GameHelper.isAutoplay() && !GameHelper.isAutopilot()) {
             cursorSprites = new CursorEntity[cursorCount];
+            final float cursorScale = getAutomaticCursorScale();
             for (int i = 0; i < cursorCount; i++) {
-                cursorSprites[i] = new CursorEntity();
+                cursorSprites[i] = new CursorEntity(cursorScale);
                 cursorSprites[i].attachToScene(cursorScene);
             }
         } else {
@@ -1547,6 +1695,7 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
             playname = Multiplayer.player.getTeam().toString();
         }
         stat.setPlayerName(playname);
+        GameState.setPlayerName(playname);
 
         var pluginMetadata = playableBeatmap.getMetadata();
         var pluginObjectCount = playableBeatmap.getHitObjects().objects.size();
@@ -1563,6 +1712,7 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
             playableBeatmap.getDuration(),
             playableBeatmap.getMaxCombo()
         );
+        GameState.setStarRating(lastBeatmapInfo != null ? lastBeatmapInfo.getStarRating() : 0);
 
         var pluginDifficulty = playableBeatmap.getDifficulty();
         GameState.setAR(pluginDifficulty.getAR());
@@ -1707,6 +1857,15 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
 
         var firstObjectTimePreempt = (float) playableBeatmap.getHitObjects().objects.get(0).timePreempt / 1000;
         gameplayClock.seek(Math.min(gameplayClock.getCurrentTime(), firstObjectStartTime - firstObjectTimePreempt));
+
+        // The song starts from the beginning by default. When practicing a section, seek the audio to the
+        // selected time, with at most one second of lead-in so the first approach circle is not skipped.
+        var practice = lastMods != null ? lastMods.ofType(ModPractice.class) : null;
+
+        if (practice != null && practice.getStartTime() > 0f) {
+            gameplayClock.seek(Math.max(0f, practice.getStartTime() - 1f));
+        }
+
         initialStartTime = gameplayClock.getCurrentTime();
 
         if (songService != null) {
@@ -1714,6 +1873,14 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         }
 
         gameplayClock.start();
+
+        // BassAudioFunc.play() restarts the channel, which discards the seek done before start(). Seek again now
+        // that the channel is running so practice actually begins at the selected time instead of track position 0.
+        if (practice != null && practice.getStartTime() > 0f) {
+            gameplayClock.seek(Math.max(0f, practice.getStartTime() - 1f));
+            initialStartTime = gameplayClock.getCurrentTime();
+            syncPracticeStartState(initialStartTime);
+        }
 
         if (skipTime <= 1 && Multiplayer.isConnected()) {
             Multiplayer.roomScene.getChat().hide();
@@ -1809,6 +1976,29 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
 
         final float mSecPassed = gameplayClock.getCurrentTime() * 1000;
 
+        updateBarrelRoll(mSecPassed);
+
+        var adaptiveSpeed = GameHelper.getAdaptiveSpeed();
+
+        if (adaptiveSpeed != null) {
+            adaptiveSpeed.update(dt);
+        }
+
+        var missSpeed = GameHelper.getMissSpeed();
+
+        if (missSpeed != null) {
+            missSpeed.update(dt);
+        }
+
+        if (GameHelper.isAccuracyChallenge() && gameStarted && !isGameOver && !isHUDEditorMode) {
+            var accuracyChallenge = GameHelper.getAccuracyChallenge();
+
+            if (accuracyChallenge != null && stat.getAccuracy() < accuracyChallenge.getMinimumAccuracy()) {
+                gameover();
+                return;
+            }
+        }
+
         if (screenShake != null) {
             screenShake.update(dt);
         }
@@ -1880,12 +2070,14 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
                     if (movement.getTouchType() == TouchType.DOWN) {
                         event.action = TouchEvent.ACTION_DOWN;
                         replay.lastMoveIndex[i] = -1;
+                        setPluginCursorPressed(i, true);
                         hud.onGameplayTouchDown(movement.getTime() / 1000f);
                     } else if (movement.getTouchType() == TouchType.MOVE) {
                         event.action = TouchEvent.ACTION_MOVE;
                         replay.lastMoveIndex[i] = cIndex;
                     } else {
                         event.action = TouchEvent.ACTION_UP;
+                        setPluginCursorPressed(i, false);
                     }
                     cursors[i].addEvent(event);
                     replay.cursorIndex[i]++;
@@ -1928,14 +2120,24 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
             }
         }
 
+        // Barrel Roll counter-rotates the cursors so they stay upright while the playfield spins.
+        var barrelRoll = GameHelper.getBarrelRoll();
+        float cursorRotation = barrelRoll != null ? -barrelRoll.getCurrentRotation() : 0f;
+
         if (GameHelper.isAutoplay() || GameHelper.isAutopilot()) {
             for (var cursor : tagCursors) {
+                if (barrelRoll != null) {
+                    cursor.setRotation(cursorRotation);
+                }
                 cursor.update(dt);
                 cursor.updateMovement(dt, (float) gameplayClock.getCurrentTime());
             }
         } else if (cursorSprites != null) {
             for (int i = 0; i < cursorSprites.length; i++) {
                 var sprite = cursorSprites[i];
+                if (barrelRoll != null) {
+                    sprite.setRotation(cursorRotation);
+                }
                 sprite.update(dt);
 
                 var cursor = cursors[i];
@@ -2205,7 +2407,10 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
                 final float rps = 2 + 2 * playableBeatmap.getDifficulty().od / 10f;
                 final var gameplaySpinner = GameObjectPool.getInstance().getSpinner();
 
-                gameplaySpinner.init(this, bgScene, parsedSpinner, rps, stat);
+                // The spinner disc belongs to the playfield, so it rotates with it under Barrel
+                // Roll. Its full-screen dim overlay stays in the static background layer.
+                gameplaySpinner.setBackgroundScene(bgScene);
+                gameplaySpinner.init(this, mgScene, parsedSpinner, rps, stat);
                 addObject(gameplaySpinner);
 
                 if (GameHelper.isAutoplay() || GameHelper.isAutopilot()) {
@@ -2238,7 +2443,7 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
             }
 
             if (!(obj instanceof Spinner) && nextObj != null && !(nextObj instanceof Spinner) && !obj.isLastInCombo()) {
-                FollowPointConnection.addConnection(bgScene, obj, nextObj);
+                FollowPointConnection.addConnection(mgScene, obj, nextObj);
             }
         }
 
@@ -2505,6 +2710,88 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         String key = cursorId == 0 ? "m1" : "m2";
         GameState.setKeyState(key, pressed);
         PluginManager.getInstance().dispatchKeyDown(key, pressed);
+
+        if (hud != null) {
+            if (pressed) {
+                hud.onKeyPress(cursorId);
+            } else {
+                hud.onKeyRelease(cursorId);
+            }
+        }
+    }
+
+    /**
+     * Applies the Barrel Roll mod's playfield rotation and the scale that keeps the rotated
+     * playfield inside the visible area. Only the hit-object and cursor layers rotate, so the
+     * background and HUD stay still.
+     */
+    private void updateBarrelRoll(float timeMs) {
+        var mod = GameHelper.getBarrelRoll();
+
+        if (mod == null) {
+            return;
+        }
+
+        mod.updateRotation(timeMs);
+
+        float angle = mod.getCurrentRotation();
+        float scale = getBarrelRollScale();
+        float centerX = Config.getRES_WIDTH() / 2f;
+        float centerY = Config.getRES_HEIGHT() / 2f;
+
+        mgScene.setRotationCenter(centerX, centerY);
+        mgScene.setRotation(angle);
+        mgScene.setScaleCenter(centerX, centerY);
+        mgScene.setScale(scale);
+
+        cursorScene.setRotationCenter(centerX, centerY);
+        cursorScene.setRotation(angle);
+        cursorScene.setScaleCenter(centerX, centerY);
+        cursorScene.setScale(scale);
+    }
+
+    /**
+     * The scale applied to the playfield while it rotates, so its corners stay on screen.
+     */
+    private static float getBarrelRollScale() {
+        return Math.min(Constants.MAP_ACTUAL_WIDTH, Constants.MAP_ACTUAL_HEIGHT)
+                / (float) Math.max(Constants.MAP_ACTUAL_WIDTH, Constants.MAP_ACTUAL_HEIGHT);
+    }
+
+    /**
+     * Transforms a scene-space position back into the unrotated playfield space used by hit
+     * objects when the Barrel Roll mod is active.
+     */
+    private static void applyBarrelRollInverse(float[] coords, float rotation, float scale) {
+        float centerX = Config.getRES_WIDTH() / 2f;
+        float centerY = Config.getRES_HEIGHT() / 2f;
+        float dx = (coords[0] - centerX) / scale;
+        float dy = (coords[1] - centerY) / scale;
+        double radians = Math.toRadians(-rotation);
+        float cos = (float) Math.cos(radians);
+        float sin = (float) Math.sin(radians);
+
+        coords[0] = centerX + dx * cos - dy * sin;
+        coords[1] = centerY + dx * sin + dy * cos;
+    }
+
+    /**
+     * Converts a touch event's scene-space position back into the unrotated playfield space when
+     * the Barrel Roll mod is active.
+     */
+    private void applyBarrelRollInput(TouchEvent event) {
+        var mod = GameHelper.getBarrelRoll();
+
+        if (mod == null) {
+            return;
+        }
+
+        barrelRollTouchCoords[0] = event.getX();
+        barrelRollTouchCoords[1] = event.getY();
+
+        applyBarrelRollInverse(barrelRollTouchCoords, mod.getCurrentRotation(), getBarrelRollScale());
+
+        event.set(barrelRollTouchCoords[0], barrelRollTouchCoords[1]);
     }
 
     private void updateActiveObjects(float deltaTime) {
@@ -2772,7 +3059,7 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
             comboWasMissed = true;
             stat.registerHit(0, false, false, incrementCombo);
             if (writeReplay) replay.addObjectScore(objectId, ResultType.MISS);
-            if (GameHelper.isSuddenDeath()) {
+            if (GameHelper.isSuddenDeath() || GameHelper.isTargetPractice()) {
                 stat.changeHp(-1.0f);
                 gameover();
             }
@@ -2837,10 +3124,23 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
 
         if (GameHelper.isAutoplay()) {
             autoCursor.click();
+        }
+        if (GameHelper.isAutoplay() || GameHelper.isRelax()) {
             hud.onGameplayTouchDown((float) parsedBeatmap.getHitObjects().objects.get(id).startTime / 1000);
         }
 
         float accuracy = Math.abs(acc);
+
+        var adaptiveSpeed = GameHelper.getAdaptiveSpeed();
+
+        if (adaptiveSpeed != null && id >= 0 && id < objects.length) {
+            var hitObject = objects[id];
+            adaptiveSpeed.onHitResult(
+                hitObject,
+                hitObject.startTime + acc * 1000,
+                accuracy <= playableBeatmap.getHitWindow().getMehWindow() / 1000
+            );
+        }
 
         // Screen shake on hit: gentle for accurate hits, stronger for shaky ones.
         if (screenShake != null) {
@@ -2871,6 +3171,12 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         VibratorManager.INSTANCE.circleVibration();
 
         if (accuracy > playableBeatmap.getHitWindow().getMehWindow() / 1000 || forcedScore == ResultType.MISS.getId()) {
+            var missSpeed = GameHelper.getMissSpeed();
+
+            if (missSpeed != null) {
+                missSpeed.onHitResult(0);
+            }
+
             createHitEffect(pos, "hit0", color);
             registerHit(id, 0, endCombo);
             PluginManager.getInstance().dispatchCircleHit(id, accuracy, pos.x, pos.y, endCombo, 0);
@@ -2892,15 +3198,19 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         createHitEffect(pos, scoreName, color);
 
         final int hitScore = scoreName.startsWith("hit300") ? 300 : scoreName.startsWith("hit100") ? 100 : 50;
+
+        var missSpeed = GameHelper.getMissSpeed();
+
+        if (missSpeed != null) {
+            missSpeed.onHitResult(hitScore);
+        }
+
         PluginManager.getInstance().dispatchCircleHit(id, accuracy, pos.x, pos.y, endCombo, hitScore);
 
-        if (nearestCursorId >= 0) {
-            var aimErrorCursorEvent = cursors[nearestCursorId].getLatestNonUpEvent();
-
-            if (aimErrorCursorEvent != null) {
-                float objectRadius = (float) parsedBeatmap.getHitObjects().objects.get(id).getScreenSpaceGameplayRadius();
-                hud.onAimJudgement(pos, aimErrorCursorEvent.position, objectRadius);
-            }
+        var aimErrorCursorPosition = getAimErrorCursorPosition(nearestCursorId);
+        if (aimErrorCursorPosition != null) {
+            float objectRadius = (float) parsedBeatmap.getHitObjects().objects.get(id).getScreenSpaceGameplayRadius();
+            hud.onAimJudgement(pos, aimErrorCursorPosition, objectRadius);
         }
 
         hud.onNoteHit(stat);
@@ -2912,6 +3222,20 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
 
     public void onSliderHit(int id, final int score, final PointF judgementPos, final boolean endCombo,
                             Color4 color, int type, boolean incrementCombo) {
+        if (type == GameObjectListener.SLIDER_START) {
+            var adaptiveSpeed = GameHelper.getAdaptiveSpeed();
+
+            if (adaptiveSpeed != null && id >= 0 && id < objects.length) {
+                adaptiveSpeed.onHitResult(objects[id], gameplayClock.getCurrentTime() * 1000, score > 0);
+            }
+
+            var missSpeed = GameHelper.getMissSpeed();
+
+            if (missSpeed != null) {
+                missSpeed.onHitResult(score);
+            }
+        }
+
         PluginManager.getInstance().dispatchSliderHit(id, score, judgementPos.x, judgementPos.y, endCombo);
 
         if (type == GameObjectListener.SLIDER_END) {
@@ -2956,7 +3280,7 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
                     sound.play();
                 }
             }
-            if (GameHelper.isSuddenDeath()) {
+            if (GameHelper.isSuddenDeath() || GameHelper.isTargetPractice()) {
                 stat.changeHp(-1.0f);
                 gameover();
             }
@@ -2977,16 +3301,13 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
                     // head until onSliderEnd() instead of flashing per judgement.
                     hud.onKeyHoldStart();
 
-                    if (nearestCursorId >= 0) {
-                        var aimErrorCursorEvent = cursors[nearestCursorId].getLatestNonUpEvent();
-
-                        if (aimErrorCursorEvent != null) {
-                            float objectRadius = (float) parsedBeatmap.getHitObjects().objects.get(id).getScreenSpaceGameplayRadius();
-                            hud.onAimJudgement(judgementPos, aimErrorCursorEvent.position, objectRadius);
-                        }
+                    var aimErrorCursorPosition = getAimErrorCursorPosition(nearestCursorId);
+                    if (aimErrorCursorPosition != null) {
+                        float objectRadius = (float) parsedBeatmap.getHitObjects().objects.get(id).getScreenSpaceGameplayRadius();
+                        hud.onAimJudgement(judgementPos, aimErrorCursorPosition, objectRadius);
                     }
 
-                    if (GameHelper.isAutoplay()) {
+                    if (GameHelper.isAutoplay() || GameHelper.isRelax()) {
                         hud.onGameplayTouchDown((float) parsedBeatmap.getHitObjects().objects.get(id).startTime / 1000);
                     }
                 }
@@ -3036,6 +3357,8 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         hud.onKeyHoldStart();
         if (GameHelper.isAutoplay()) {
             autoCursor.click();
+        }
+        if (GameHelper.isAutoplay() || GameHelper.isRelax()) {
             hud.onGameplayTouchDown((float) parsedBeatmap.getHitObjects().objects.get(id).startTime / 1000);
         }
 
@@ -3044,6 +3367,28 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
 
     public void onSpinnerHit(int id, final int score, final boolean endCombo, int totalScore) {
         PluginManager.getInstance().dispatchSpinnerHit(id, score);
+
+        // 1000 is an intermediate bonus hit; only the final judgement should affect the rate.
+        if (score != 1000) {
+            var adaptiveSpeed = GameHelper.getAdaptiveSpeed();
+
+            if (adaptiveSpeed != null && id >= 0 && id < objects.length) {
+                // A spinner is judged at its end, so use the end time as the reference point as
+                // well. This keeps the approximated rate neutral instead of always slowing down.
+                adaptiveSpeed.onHitResult(
+                    objects[id],
+                    objects[id].getEndTime(),
+                    score > 0,
+                    objects[id].getEndTime()
+                );
+            }
+
+            var missSpeed = GameHelper.getMissSpeed();
+
+            if (missSpeed != null) {
+                missSpeed.onHitResult(score);
+            }
+        }
 
         // Final spinner judgement (a miss ends here too, there is no onSpinnerEnd):
         // release the key held since onSpinnerStart(). The HUD applies the release
@@ -3226,6 +3571,19 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         return playableBeatmap != null
             ? playableBeatmap.getHitObjects().objects.toArray(new HitObject[0])
             : null;
+    }
+
+    /**
+     * osu!'s "Automatic cursor sizing": the cursor shrinks on small circles and
+     * grows on large ones. The factor matches osu!stable: 1 - 0.7 * (CS - 4) / 5,
+     * with CS clamped to at least 1.3.
+     */
+    private float getAutomaticCursorScale() {
+        if (playableBeatmap == null || !Config.getBoolean("automaticCursorSizing", false)) {
+            return 1f;
+        }
+        float circleSize = Math.max(1.3f, playableBeatmap.getDifficulty().gameplayCS);
+        return 1f - 0.7f * (circleSize - 4f) / 5f;
     }
 
     /**
@@ -3609,6 +3967,8 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
                 ? cursorSprites[id]
                 : null;
 
+        applyBarrelRollInput(event);
+
         var cursorEvent = CursorEvent.obtain(event);
 
         cursorEvent.trackTime = gameplayClock.getCurrentTime() * 1000;
@@ -3628,7 +3988,7 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
                 sprite.onCursorPress();
             }
 
-            if (!GameHelper.isAutoplay()) {
+            if (!GameHelper.isAutoplay() && !GameHelper.isRelax()) {
                 hud.onGameplayTouchDown(eventTime / 1000f);
             }
 
@@ -4276,11 +4636,24 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
     /**
      * Shifts the beatmap background against the active cursor, mirroring the main
      * menu parallax and the legacy client: normalized cursor position in [-1..1],
-     * 10% of half the screen as the maximum shift, exponentially smoothed with a
-     * 100 ms half-life so fast flicks do not jitter.
+     * bounded by the overscan margin so no edge is exposed, smoothed by frame time
+     * so the speed does not depend on FPS and seeks/replays do not make it jump.
      */
     private void updateBackgroundParallax(float dt) {
-        if (!Config.isParallaxEnabled() || beatmapBackground == null) {
+        if (parallaxBackground == null) {
+            return;
+        }
+
+        if (!Config.isParallaxEnabled()) {
+            if (parallaxApplied) {
+                parallaxApplied = false;
+                parallaxPosX = 0f;
+                parallaxPosY = 0f;
+                parallaxBackground.setPosition(bgBaseX, bgBaseY);
+                if (triangleBg != null) {
+                    triangleBg.setParallax(0f, 0f);
+                }
+            }
             return;
         }
 
@@ -4293,53 +4666,77 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
                 cursorNY = (autoCursor.getY() / Config.getRES_HEIGHT() - 0.5f) * 2f;
             }
         } else if (cursorSprites != null) {
-            // The last pressed/moved cursor is the main one; its sprite already holds
-            // the position for this frame.
-            if (mainCursorId >= 0 && mainCursorId < cursorSprites.length && cursorSprites[mainCursorId] != null) {
-                var sprite = cursorSprites[mainCursorId];
-                cursorNX = (sprite.getX() / Config.getRES_WIDTH() - 0.5f) * 2f;
-                cursorNY = (sprite.getY() / Config.getRES_HEIGHT() - 0.5f) * 2f;
-            } else {
-                for (var sprite : cursorSprites) {
-                    if (sprite != null && sprite.isVisible()) {
-                        cursorNX = (sprite.getX() / Config.getRES_WIDTH() - 0.5f) * 2f;
-                        cursorNY = (sprite.getY() / Config.getRES_HEIGHT() - 0.5f) * 2f;
+            // Only a visible (pressed) cursor moves the background. mainCursorId can
+            // stay set after the finger lifts, so check that the cursor is showing
+            // first; otherwise no cursor means easing back to the centre.
+            CursorEntity active = null;
+            if (mainCursorId >= 0 && mainCursorId < cursorSprites.length) {
+                CursorEntity main = cursorSprites[mainCursorId];
+                if (main != null && main.isShowing() && main.isVisible()) {
+                    active = main;
+                }
+            }
+            if (active == null) {
+                for (CursorEntity sprite : cursorSprites) {
+                    if (sprite != null && sprite.isShowing() && sprite.isVisible()) {
+                        active = sprite;
                         break;
                     }
                 }
+            }
+            if (active != null) {
+                cursorNX = (active.getX() / Config.getRES_WIDTH() - 0.5f) * 2f;
+                cursorNY = (active.getY() / Config.getRES_HEIGHT() - 0.5f) * 2f;
             }
         }
 
         cursorNX = Math.max(-1f, Math.min(1f, cursorNX));
         cursorNY = Math.max(-1f, Math.min(1f, cursorNY));
 
-        float targetPX = cursorNX * 0.1f * Config.getRES_WIDTH() * 0.5f;
-        float targetPY = cursorNY * 0.1f * Config.getRES_HEIGHT() * 0.5f;
+        float targetPX = cursorNX * parallaxMaxX;
+        float targetPY = cursorNY * parallaxMaxY;
 
-        float now = (float) gameplayClock.getCurrentTime();
-        float delta = parallaxLastTime < 0f ? 0f : Math.abs(now - parallaxLastTime) * 1000f;
-        float p = (float) Math.pow(0.5, delta / 100.0);
+        float step = Math.max(0f, Math.min(dt, 0.1f));
+        float p = 1f - (float) Math.exp(-step * 8f);
+        parallaxPosX += (targetPX - parallaxPosX) * p;
+        parallaxPosY += (targetPY - parallaxPosY) * p;
+        parallaxApplied = true;
 
-        parallaxPosX = targetPX * (1f - p) + p * parallaxPosX;
-        parallaxPosY = targetPY * (1f - p) + p * parallaxPosY;
-        parallaxLastTime = now;
-
-        beatmapBackground.setPosition(bgBaseX + parallaxPosX, bgBaseY + parallaxPosY);
+        parallaxBackground.setPosition(bgBaseX + parallaxPosX, bgBaseY + parallaxPosY);
         if (triangleBg != null) {
             triangleBg.setParallax(parallaxPosX, parallaxPosY);
         }
     }
 
     /**
-     * Called when the parallax toggle in the replay visual settings changes. The
-     * background is rebuilt so the 1.1x overscan applies (or goes away) at once.
+     * Reloads the beatmap background after the blur setting changed while the map
+     * is loading. Storyboard and video are left alone, unlike {@link #loadBackground()}.
+     * The caller passes the texture it already loaded so the background is not
+     * decoded and blurred twice.
      */
-    public void onReplayParallaxChanged(boolean enabled) {
-        if (Config.isParallaxEnabled() == enabled) {
+    public void reloadBackgroundBlur(TextureRegion textureRegion) {
+        if (textureRegion == null) {
             return;
         }
-        Config.setParallaxEnabled(enabled);
+
+        if (beatmapBackground != null) {
+            beatmapBackground.detachSelf();
+        }
+
+        beatmapBackground = new Sprite(0, 0, textureRegion.getWidth(), textureRegion.getHeight(), textureRegion);
         applyBackground();
+    }
+
+    /**
+     * Called when the parallax toggle in the loading window or replay visual
+     * settings changes. Always rebuilds the background so the 1.1x overscan and
+     * the applied offset match the new state immediately.
+     */
+    public void onReplayParallaxChanged(boolean enabled) {
+        Config.setParallaxEnabled(enabled);
+        if (beatmapBackground != null || video != null) {
+            applyBackground();
+        }
     }
 
     public @Nullable DroidPlayableBeatmap getPlayableBeatmap() {
@@ -4421,20 +4818,60 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         }
     }
 
+    /**
+     * Active mods as a plain acronym string ("HDDT"), sorted for a stable
+     * order. HUD overlays and the Twitch bot print this text, so it must not
+     * be the JSON form of {@code serializeMods()}.
+     */
+    private static String getModAcronymString(com.osudroid.utils.ModHashMap mods) {
+        if (mods == null || mods.isEmpty()) {
+            return "";
+        }
+
+        var acronyms = new java.util.ArrayList<String>();
+
+        for (var mod : mods.values()) {
+            String acronym = mod.getAcronym();
+            if (acronym != null && !acronym.isEmpty()) {
+                acronyms.add(acronym);
+            }
+        }
+
+        if (acronyms.isEmpty()) {
+            return "";
+        }
+
+        java.util.Collections.sort(acronyms);
+        return String.join("", acronyms);
+    }
+
     private void updatePPValue(int objectId) {
         if (Config.isHideInGameUI() || !isHUDEditorMode && !OsuSkin.get().getHUDSkinData().hasElement(HUDPPCounter.class)) {
             return;
         }
 
         double pp = switch (Config.getDifficultyAlgorithm()) {
-            case droid -> getDroidPPAt(objectId);
-            case standard -> getStandardPPAt(objectId);
+            case droid -> getDroidPPAt(objectId, false);
+            case standard -> getStandardPPAt(objectId, false);
         };
 
         stat.setPP(pp);
+
+        // "if FC" PP: same calculation, but every miss becomes a 300 and the
+        // combo is the full beatmap combo. This is what the tosu overlays show
+        // in their "if FC" panels.
+        double ppIfFC = switch (Config.getDifficultyAlgorithm()) {
+            case droid -> getDroidPPAt(objectId, true);
+            case standard -> getStandardPPAt(objectId, true);
+        };
+
+        stat.setPPIfFC(ppIfFC);
+
+        GameState.setPPIfFC((float) ppIfFC);
+        GameState.setSliderBreaks(stat.getSliderBreaks());
     }
 
-    private double getDroidPPAt(int objectId) {
+    private double getDroidPPAt(int objectId, boolean ifFC) {
         if (droidTimedDifficultyAttributes == null || performanceCalculationParameters == null || objectId < 0 ||
                 objectId >= droidTimedDifficultyAttributes.length) {
             return 0;
@@ -4442,7 +4879,17 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
 
         var timedAttributes = droidTimedDifficultyAttributes[objectId];
 
+        // The timed attributes may be missing for an object (for example while a calculation is
+        // still running or when the array comes from a different conversion).
+        if (timedAttributes == null) {
+            return 0;
+        }
+
         performanceCalculationParameters.populate(stat, timedAttributes.sliderCount, timedAttributes.sliderTickCount, timedAttributes.sliderRepeatCount);
+
+        if (ifFC) {
+            applyFullComboParameters();
+        }
 
         BeatmapDifficultyCalculator.calculateDroidPerformance(timedAttributes.attributes,
                 (DroidPerformanceCalculationParameters) performanceCalculationParameters,
@@ -4451,7 +4898,7 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         return performanceAttributes.total;
     }
 
-    private double getStandardPPAt(int objectId) {
+    private double getStandardPPAt(int objectId, boolean ifFC) {
         if (standardTimedDifficultyAttributes == null || performanceCalculationParameters == null || objectId < 0 ||
                 objectId >= standardTimedDifficultyAttributes.length) {
             return 0;
@@ -4459,13 +4906,40 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
 
         var timedAttributes = standardTimedDifficultyAttributes[objectId];
 
+        // The timed attributes may be missing for an object (for example while a calculation is
+        // still running or when the array comes from a different conversion).
+        if (timedAttributes == null) {
+            return 0;
+        }
+
         performanceCalculationParameters.populate(stat, timedAttributes.sliderCount, timedAttributes.sliderTickCount, timedAttributes.sliderRepeatCount);
+
+        if (ifFC) {
+            applyFullComboParameters();
+        }
 
         BeatmapDifficultyCalculator.calculateStandardPerformance(timedAttributes.attributes,
                 (StandardPerformanceCalculationParameters) performanceCalculationParameters,
                 (StandardPerformanceAttributes) performanceAttributes);
 
         return performanceAttributes.total;
+    }
+
+    /** Turns the current parameters into a full combo: no misses, full beatmap combo. */
+    private void applyFullComboParameters() {
+        if (performanceCalculationParameters == null) {
+            return;
+        }
+
+        int misses = performanceCalculationParameters.countMiss;
+        performanceCalculationParameters.countMiss = 0;
+        performanceCalculationParameters.countGreat += misses;
+
+        if (playableBeatmap != null) {
+            performanceCalculationParameters.maxCombo = playableBeatmap.getMaxCombo();
+        } else {
+            performanceCalculationParameters.maxCombo += misses;
+        }
     }
 
     private void applyPlayfieldSizeScale() {
@@ -4624,6 +5098,82 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
 
     //region Seeking
 
+    /**
+     * Synchronizes time-based gameplay state with the start of a practice section.
+     *
+     * Unlike [seekTo], this runs once before the scene is shown and does not reconstruct prior hit objects, since
+     * the Practice mod has already removed them from the beatmap.
+     */
+    private void syncPracticeStartState(float targetTimeSeconds) {
+        float targetMs = targetTimeSeconds * 1000f;
+
+        timingControlPointIndex = 0;
+        effectControlPointIndex = 0;
+
+        while (timingControlPointIndex + 1 < timingControlPoints.length
+                && timingControlPoints[timingControlPointIndex + 1].time <= targetMs) {
+            timingControlPointIndex++;
+        }
+
+        while (effectControlPointIndex + 1 < effectControlPoints.length
+                && effectControlPoints[effectControlPointIndex + 1].time <= targetMs) {
+            effectControlPointIndex++;
+        }
+
+        var controlPoints = playableBeatmap.getControlPoints();
+
+        activeTimingPoint = timingControlPoints.length > 0
+                ? timingControlPoints[timingControlPointIndex]
+                : controlPoints.timing.defaultControlPoint;
+        activeEffectPoint = effectControlPoints.length > 0
+                ? effectControlPoints[effectControlPointIndex]
+                : controlPoints.effect.defaultControlPoint;
+
+        GameHelper.setBeatLength(activeTimingPoint.msPerBeat / 1000);
+        GameHelper.setKiai(activeEffectPoint.isKiai);
+
+        // Skip breaks that have already ended and resume the current break with its elapsed time.
+        breakPeriodIndex = 0;
+
+        if (breakPeriods != null) {
+            while (breakPeriodIndex < breakPeriods.length && breakPeriods[breakPeriodIndex].endTime <= targetMs) {
+                breakPeriodIndex++;
+            }
+        }
+
+        breakAnimator.reset();
+
+        if (breakPeriods != null && breakPeriodIndex < breakPeriods.length) {
+            var period = breakPeriods[breakPeriodIndex];
+
+            if (period.startTime <= targetMs && targetMs < period.endTime) {
+                gameStarted = false;
+                float totalDuration = period.getDuration() / 1000f;
+                float elapsedTime = (float) ((targetMs - period.startTime) / 1000.0);
+                breakAnimator.init(totalDuration, elapsedTime);
+                breakPeriodIndex++;
+                hud.onBreakStateChange(true);
+            } else {
+                gameStarted = true;
+                hud.onBreakStateChange(false);
+            }
+        } else {
+            gameStarted = true;
+            hud.onBreakStateChange(false);
+        }
+
+        // Start the video at the practiced position instead of letting it begin from its first frame.
+        if (videoEnabled && video != null && targetTimeSeconds >= videoOffset) {
+            if (!videoStarted) {
+                video.play();
+                video.setPlaybackSpeed(GameHelper.getSpeedMultiplier());
+                videoStarted = true;
+            }
+
+            video.seekTo(Math.max(0, (int) ((targetTimeSeconds - videoOffset) * 1000)));
+        }
+    }
+
     private void seekTo(float targetTimeSeconds) {
         var playableBeatmap = this.playableBeatmap;
 
@@ -4662,6 +5212,10 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         processedExpiredObjects.clear();
         judgeableObject = null;
 
+        // Remove follow points spawned for objects before the seek point. They live in the
+        // hit-object layer now, so they have to be recycled before the blanket detach below.
+        FollowPointConnection.clearAll(mgScene);
+
         // Detach any lingering hit effects from the gameplay scene.
         for (int i = mgScene.getChildCount() - 1; i >= 0; --i) {
             var child = mgScene.getChild(i);
@@ -4677,9 +5231,6 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
             // GameEffect's callback is scheduled for the next update tick).
             child.detachSelf();
         }
-
-        // Remove follow points spawned for objects before the seek point.
-        FollowPointConnection.clearAll(bgScene);
 
         // Reset spawn counters.
         objectIndex = 0;
@@ -4753,10 +5304,12 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
             }
         }
 
-        // Reset replay cursor movement indices.
+        // Reset replay cursor movement indices and key state. The replay events are
+        // processed again from the start, so key counters rebuild their state.
         if (replaying && replay.cursorIndex != null) {
             Arrays.fill(replay.cursorIndex, 0);
             Arrays.fill(replay.lastMoveIndex, -1);
+            GameState.resetKeyCounts();
         }
 
         // Reconstruct scoring state up to the seek target.
@@ -4788,8 +5341,8 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
 
         // Replay all touch-down events up to the seek target so HUD elements
         // that depend on touch history can reconstruct their state correctly.
-        if (GameHelper.isAutoplay() || replaying) {
-            if (GameHelper.isAutoplay()) {
+        if (GameHelper.isAutoplay() || GameHelper.isRelax() || replaying) {
+            if (GameHelper.isAutoplay() || GameHelper.isRelax()) {
                 for (int i = 0; i < objects.length; ++i) {
                     float tapTime = (float) objects[i].startTime / 1000f;
 
@@ -5377,6 +5930,12 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
                 // Per underlying implementation, this is thread-safe since the camera is never rotated (thus the
                 // shared array is never used). When this is not the case, this must be revisited.
                 float[] sceneCoords = Cameras.convertSurfaceToSceneCoordinates(camera, fastPathSurfaceCoords);
+
+                var barrelRoll = GameHelper.getBarrelRoll();
+
+                if (barrelRoll != null) {
+                    applyBarrelRollInverse(sceneCoords, barrelRoll.getCurrentRotation(), getBarrelRollScale());
+                }
 
                 sprite.setPosition(sceneCoords[0], sceneCoords[1]);
             }
