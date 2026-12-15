@@ -107,6 +107,12 @@ class BeatmapPropertiesFragment : BaseFragment(), IPropsMenu {
             dialog.showToAddToFolder(selectedBeatmap.setDirectory)
         }
 
+        findViewById<View>(R.id.mapInfoButton)!!.setOnClickListener {
+            val beatmap = GlobalManager.getInstance().selectedBeatmap ?: return@setOnClickListener
+            BeatmapInfoFragment().show(beatmap, item?.beatmapSetInfo)
+            dismiss()
+        }
+
         findViewById<View>(R.id.deleteBeatmap)!!.setOnClickListener {
 
             MessageDialog().apply {
