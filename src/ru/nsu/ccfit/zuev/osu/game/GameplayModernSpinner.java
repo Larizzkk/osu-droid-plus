@@ -166,12 +166,15 @@ public class GameplayModernSpinner extends GameplaySpinner {
         updateSamples(dt);
         PointF mouse = null;
 
+        // Spun Out: same automatic rotation as autoplay, but the cursor is not moved.
+        final boolean autoSpin = autoPlay || GameHelper.isSpunOut();
+
         for (int i = 0, count = listener.getCursorsCount(); i < count; ++i) {
             var cursor = listener.getCursor(i);
             var latestEvent = cursor.getLatestEvent();
 
             if (mouse == null) {
-                if (autoPlay) {
+                if (autoSpin) {
                     mouse = position;
                 } else {
                     if (latestEvent != null && !latestEvent.isActionUp()) {
@@ -183,13 +186,19 @@ public class GameplayModernSpinner extends GameplaySpinner {
                 currMouse.set(mouse.x - position.x, mouse.y - position.y);
             }
 
-            if (oldMouse == null || (!autoPlay && latestEvent != null && latestEvent.isActionDown())) {
+            if (oldMouse == null || (!autoSpin && latestEvent != null && latestEvent.isActionDown())) {
                 if (oldMouse == null) {
                     oldMouse = new PointF();
                 }
                 oldMouse.set(currMouse);
                 return;
             }
+        }
+
+        // Spun Out must work even when no finger touched the screen.
+        if (mouse == null && autoSpin) {
+            mouse = position;
+            currMouse.set(0f, 0f);
         }
 
         if (mouse != null) {
@@ -204,7 +213,7 @@ public class GameplayModernSpinner extends GameplaySpinner {
             if (Math.abs(len1) < 0.0001f || Math.abs(len2) < 0.0001f)
                 dFill = 0;
 
-            if (autoPlay) {
+            if (autoSpin) {
                 dFill = 5 * 4 * dt;
                 degree = (rotations + dFill / 4f) * 360;
                 top.setRotation(degree);

@@ -81,8 +81,10 @@ public class GameplayHitCircle extends GameObject {
         float fadeInDuration = (float) beatmapCircle.timeFadeIn / 1000f;
 
         // Initializing sprites
+        boolean targetPractice = GameHelper.isTargetPractice();
+
         circlePiece.setCircleColor(comboColor);
-        circlePiece.setScale(scale);
+        circlePiece.setScale(targetPractice ? scale * 0.5f : scale);
         // Reset the beat pulse from a previous lifetime (pooled object).
         circlePiece.setPulseScale(1f);
         circlePiece.setAlpha(0);
@@ -107,6 +109,18 @@ public class GameplayHitCircle extends GameObject {
 
         approachCircle.setTextureRegion(ResourceManager.getInstance().getTexture(
                 GameHelper.isTraceable() ? "defaultapproachcircle" : "approachcircle"));
+
+        if (targetPractice) {
+            // Target Practice uses no approach circles and grows the circle from half size.
+            circlePiece.setCircleColor(0.5f, 0.5f, 0.5f);
+            approachCircle.setVisible(false);
+
+            circlePiece.beginAbsoluteSequence(initialModifierTime,
+                    sequence -> sequence.scaleTo(scale, timePreempt));
+
+            float beatLength = (float) GameHelper.getBeatLength();
+            circlePiece.circleColorAt(hitTime - beatLength - 0.096f, 1f, 1f, 1f, 0.096f);
+        }
 
         scene.attachChild(circlePiece, 0);
         scene.attachChild(approachCircle);
@@ -230,6 +244,11 @@ public class GameplayHitCircle extends GameObject {
 
         if (isJudged()) {
             return;
+        }
+
+        // Barrel Roll rotates the playfield; keep the circle and its combo number upright.
+        if (GameHelper.isBarrelRoll()) {
+            circlePiece.setRotation(-GameHelper.getBarrelRoll().getCurrentRotation());
         }
 
         passedTime = listener.getElapsedTime() - hitTime;

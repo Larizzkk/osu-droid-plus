@@ -1098,6 +1098,12 @@ public class GameplaySlider extends GameObject {
         if (scene == null) {
             return;
         }
+
+        // Barrel Roll rotates the playfield; keep the slider head and its combo number upright.
+        if (GameHelper.isBarrelRoll()) {
+            headCirclePiece.setRotation(-GameHelper.getBarrelRoll().getCurrentRotation());
+        }
+
         elapsedSpanTime = listener.getElapsedTime() - hitTime - completedSpanCount * spanDuration;
 
         double elapsedTime = completedSpanCount * spanDuration + elapsedSpanTime;

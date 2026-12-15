@@ -41,6 +41,11 @@ public class GameplaySpinner extends GameObject {
     protected PointF oldMouse;
     protected GameObjectListener listener;
     protected UIScene scene;
+    /**
+     * Scene the full-screen dim overlay is attached to. It is kept out of the rotating
+     * playfield layer so the dim still covers the whole screen under Barrel Roll.
+     */
+    protected UIScene backgroundScene;
     protected int fullRotations = 0;
     protected float rotations = 0;
     protected float needRotations;
@@ -108,6 +113,10 @@ public class GameplaySpinner extends GameObject {
         endsCombo = true;
     }
 
+    public void setBackgroundScene(final UIScene backgroundScene) {
+        this.backgroundScene = backgroundScene;
+    }
+
     public void init(final GameObjectListener listener, final UIScene scene,
                      final Spinner beatmapSpinner, final float rps, final StatisticV2 stat) {
         fullRotations = 0;
@@ -141,10 +150,10 @@ public class GameplaySpinner extends GameObject {
         metreRegion.setTexturePosition(0, metreRegionOriginalHeight);
         metre.setHeight(0);
         
-        // Appended instead of inserted at index 0: the triangle background shares this scene,
-        // and inserting at 0 put the spinner behind it. The order below keeps the previous
-        // bottom-to-top layering (background, metre, circle, approach circle, text).
-        scene.attachChild(background);
+        // The dim overlay stays in the static background layer; everything else is part of the
+        // playfield and rotates with it. The order below keeps the previous bottom-to-top
+        // layering (background, metre, circle, approach circle, text).
+        (backgroundScene != null ? backgroundScene : scene).attachChild(background);
         scene.attachChild(metre);
         scene.attachChild(circle);
 
@@ -201,7 +210,7 @@ public class GameplaySpinner extends GameObject {
         scene.detachChild(spinText);
 
         background.clearEntityModifiers();
-        scene.detachChild(background);
+        (backgroundScene != null ? backgroundScene : scene).detachChild(background);
 
         approachCircle.clearEntityModifiers();
         approachCircle.detachSelf();
@@ -215,6 +224,7 @@ public class GameplaySpinner extends GameObject {
         scene.detachChild(bonusScore);
         setLifetimeEnd(hitTime + duration);
         scene = null;
+        backgroundScene = null;
     }
 
     void removeFromScene() {
@@ -299,12 +309,16 @@ public class GameplaySpinner extends GameObject {
         updateSamples(dt);
         PointF mouse = null;
 
+        // Spun Out: the spinner turns by itself, exactly like autoplay, but the
+        // cursor is never moved and normal play keeps working.
+        final boolean autoSpin = autoPlay || GameHelper.isSpunOut();
+
         for (int i = 0, count = listener.getCursorsCount(); i < count; ++i) {
             var cursor = listener.getCursor(i);
             var latestEvent = cursor.getLatestEvent();
 
             if (mouse == null) {
-                if (autoPlay) {
+                if (autoSpin) {
                     mouse = position;
                 } else {
                     if (latestEvent != null && !latestEvent.isActionUp()) {
@@ -316,13 +330,20 @@ public class GameplaySpinner extends GameObject {
                 currMouse.set(mouse.x - position.x, mouse.y - position.y);
             }
 
-            if (oldMouse == null || (!autoPlay && latestEvent != null && latestEvent.isActionDown())) {
+            if (oldMouse == null || (!autoSpin && latestEvent != null && latestEvent.isActionDown())) {
                 if (oldMouse == null) {
                     oldMouse = new PointF();
                 }
                 oldMouse.set(currMouse);
                 return;
             }
+        }
+
+        // Spun Out must work even when no finger touched the screen, so a missing
+        // cursor cannot stop the automatic rotation.
+        if (mouse == null && autoSpin) {
+            mouse = position;
+            currMouse.set(0f, 0f);
         }
 
         if (mouse != null) {
@@ -335,7 +356,7 @@ public class GameplaySpinner extends GameObject {
             if (Math.abs(len1) < 0.0001f || Math.abs(len2) < 0.0001f)
                 dfill = 0;
 
-            if (autoPlay) {
+            if (autoSpin) {
                 dfill = 5 * 4 * dt;
                 circle.setRotation((rotations + dfill / 4f) * 360);
                 // The cursor is NOT repositioned here: AutoCursor owns it during
