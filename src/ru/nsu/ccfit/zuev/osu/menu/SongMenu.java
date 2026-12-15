@@ -32,6 +32,7 @@ import com.osudroid.GameMode;
 import com.osudroid.difficulty.BeatmapDifficultyCalculator;
 import com.osudroid.math.Precision;
 import com.osudroid.mods.LegacyModConverter;
+import com.osudroid.mods.ModDaycore;
 import com.osudroid.mods.ModDifficultyAdjust;
 import com.osudroid.mods.ModNightCore;
 import com.osudroid.mods.ModPrecise;
@@ -1532,6 +1533,25 @@ public class SongMenu implements IUpdateHandler, MenuItemListener,
         }
     }
 
+    /**
+     * Replaces the menu background sprite with a freshly loaded texture.
+     * ResourceManager.unloads the previous "::background" texture when it loads
+     * a new one, so the song menu must stop pointing at the old texture or it
+     * would show a white quad after returning from the loading scene.
+     */
+    public void replaceBackgroundTexture(final TextureRegion texture) {
+        if (texture == null) {
+            return;
+        }
+
+        float height = texture.getHeight();
+        height *= Config.getRES_WIDTH() / (float) texture.getWidth();
+        bg = new Sprite(0, (Config.getRES_HEIGHT() - height) / 2,
+                Config.getRES_WIDTH(), height, texture);
+        bg.setColor(1f, 1f, 1f);
+        scene.setBackground(new SpriteBackground(bg));
+    }
+
     public void expandSelectedItem(float pSecondsElapsed) {
         if (selectedItem != null) {
             if (selectedItem.percentAppeared < 1) {
@@ -2159,7 +2179,8 @@ public class SongMenu implements IUpdateHandler, MenuItemListener,
 
         var enabledMods = ModMenu.INSTANCE.getEnabledMods();
         float speed = ModUtils.calculateRate(enabledMods.values(), Double.POSITIVE_INFINITY);
-        boolean adjustPitch = Config.isShiftPitchInRateChange() || enabledMods.contains(ModNightCore.class);
+        boolean adjustPitch = !enabledMods.contains(ModDaycore.class) &&
+            (Config.isShiftPitchInRateChange() || enabledMods.contains(ModNightCore.class));
 
         songService.setSpeed(speed);
         songService.setAdjustPitch(adjustPitch);
