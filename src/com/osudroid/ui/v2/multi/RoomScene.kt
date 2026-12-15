@@ -499,6 +499,22 @@ class RoomScene(
         }
     }
 
+    /**
+     * Rebinds the room background after the loading scene reloaded
+     * "::background" (blur toggle). The old texture is unloaded by that reload.
+     */
+    fun refreshBackgroundTexture() {
+        if (!::backgroundSprite.isInitialized) {
+            return
+        }
+        val fallback = ResourceManager.getInstance().getTexture("menu-background")
+        backgroundSprite.textureRegion = if (Config.isSafeBeatmapBg()) {
+            fallback
+        } else {
+            ResourceManager.getInstance().getTextureIfLoaded("::background") ?: fallback
+        }
+    }
+
     private fun updateInformation() {
 
         updateButtons()
