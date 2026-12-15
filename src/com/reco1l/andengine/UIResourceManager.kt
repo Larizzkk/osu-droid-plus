@@ -30,13 +30,18 @@ class UIResourceManager(private val context: Context) {
             return fetchedFont
         }
 
-        Log.i("UIResourceManager", "Loading font: $fontIdentifier with texture size ${GLHelper.GlMaxTextureWidth / 2}x${GLHelper.GlMaxTextureWidth / 2}")
+        // A font atlas only holds the glyphs that are actually used. A small
+        // page keeps memory low: the old page was half the GL max texture size
+        // (8192x8192 on many phones, about 268 MB for one font). Extra pages
+        // are added automatically when a font needs more room.
+        val pageSize = 1024
+
+        Log.i("UIResourceManager", "Loading font: $fontIdentifier with texture size ${pageSize}x${pageSize}")
 
         val typeface = Typeface.createFromAsset(context.assets, "fonts/${family}")
 
         val pageFactory = Supplier<ITexture> {
-            val sideLength = GLHelper.GlMaxTextureWidth / 2
-            val page = BitmapTextureAtlas(sideLength, sideLength, TextureOptions.BILINEAR_PREMULTIPLYALPHA)
+            val page = BitmapTextureAtlas(pageSize, pageSize, TextureOptions.BILINEAR_PREMULTIPLYALPHA)
 
             UIEngine.current.textureManager.loadTexture(page)
             page
