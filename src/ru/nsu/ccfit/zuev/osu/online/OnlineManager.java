@@ -398,6 +398,11 @@ public class OnlineManager {
         return null;
     }
 
+    /** URL of the signed-in player's avatar, or an empty string when offline. */
+    public String getAvatarUrl() {
+        return avatarURL;
+    }
+
     public boolean loadAvatarToTextureManager() {
         return loadAvatarToTextureManager(avatarURL);
     }
