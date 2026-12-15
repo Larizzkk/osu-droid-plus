@@ -120,6 +120,35 @@ public class GLHelper {
 		GLHelper.EXTENSIONS_TEXTURE_NON_POWER_OF_TWO = false;
 	}
 
+	// BEGIN osu!droid modified: cache invalidation after a custom GL pass
+	/**
+	 * Syncs the cached state with what a post effect leaves behind: textures and
+	 * blending enabled with the default blend function, no client arrays and no
+	 * bound texture. Everything else is marked unknown so it is re-applied.
+	 */
+	public static void resetCachesAfterPostEffect() {
+		GLHelper.sCurrentHardwareBufferID = -1;
+		GLHelper.sCurrentHardwareTextureID = -1;
+		GLHelper.sCurrentMatrix = -1;
+
+		GLHelper.sCurrentVertexFloatBuffer = null;
+		GLHelper.sCurrentTextureFloatBuffer = null;
+
+		GLHelper.sEnableBlend = true;
+		GLHelper.sCurrentSourceBlendMode = GL10.GL_SRC_ALPHA;
+		GLHelper.sCurrentDestinationBlendMode = GL10.GL_ONE_MINUS_SRC_ALPHA;
+
+		GLHelper.sEnableTextures = true;
+		GLHelper.sEnableTexCoordArray = false;
+		GLHelper.sEnableVertexArray = false;
+
+		GLHelper.sRed = -1;
+		GLHelper.sGreen = -1;
+		GLHelper.sBlue = -1;
+		GLHelper.sAlpha = -1;
+	}
+	// END osu!droid modified
+
 	public static void enableExtensions(final GL10 pGL, final RenderOptions pRenderOptions) {
 		final String version = pGL.glGetString(GL10.GL_VERSION);
 		final String renderer = pGL.glGetString(GL10.GL_RENDERER);

@@ -99,6 +99,25 @@ public class RenderSurfaceView extends GLSurfaceView {
 
 		private final Engine mEngine;
 
+		// BEGIN osu!droid modified: post-processing hook
+		private int mSurfaceWidth;
+		private int mSurfaceHeight;
+
+		/**
+		 * Receives the finished frame so a post effect can draw over it before the
+		 * buffer swap. The listener runs on the GL thread.
+		 */
+		public interface PostDrawListener {
+			void onPostDraw(final GL10 pGL, final int pWidth, final int pHeight);
+		}
+
+		private static PostDrawListener sPostDrawListener;
+
+		public static void setPostDrawListener(final PostDrawListener pListener) {
+			sPostDrawListener = pListener;
+		}
+		// END osu!droid modified
+
 		// ===========================================================
 		// Constructors
 		// ===========================================================
@@ -120,6 +139,8 @@ public class RenderSurfaceView extends GLSurfaceView {
 			//Debug.d(
 			//System.out.println(
 			//"onSurfaceChanged: pWidth=" + pWidth + "  pHeight=" + pHeight);
+			this.mSurfaceWidth = pWidth;
+			this.mSurfaceHeight = pHeight;
 			this.mEngine.setSurfaceSize(pWidth, pHeight);
 			pGL.glViewport(0, 0, pWidth, pHeight);
 			pGL.glLoadIdentity();
@@ -164,6 +185,13 @@ public class RenderSurfaceView extends GLSurfaceView {
 				//pGL.glClear(GL10.GL_COLOR_BUFFER_BIT | GL10.GL_DEPTH_BUFFER_BIT);
 				// END osu!droid
 				this.mEngine.onDrawFrame(pGL);
+
+				// BEGIN osu!droid modified: post-processing shader effects
+				final PostDrawListener listener = sPostDrawListener;
+				if (listener != null && this.mSurfaceWidth > 0 && this.mSurfaceHeight > 0) {
+					listener.onPostDraw(pGL, this.mSurfaceWidth, this.mSurfaceHeight);
+				}
+				// END osu!droid modified
 			} catch (final InterruptedException e) {
 				Debug.e("GLThread interrupted!", e);
 			}
