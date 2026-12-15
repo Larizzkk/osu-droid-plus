@@ -156,7 +156,10 @@ abstract class DifficultyCalculator<TBeatmap : PlayableBeatmap, TObject : Diffic
             return emptyArray()
         }
 
-        val attributes = arrayOfNulls<TimedDifficultyAttributes<TAttributes>>(beatmap.hitObjects.objects.size)
+        // Size the array by the objects that are actually iterated below. The converted playable
+        // beatmap may have a different object count than the source beatmap, which would otherwise
+        // leave trailing null entries.
+        val attributes = arrayOfNulls<TimedDifficultyAttributes<TAttributes>>(playableBeatmap.hitObjects.objects.size)
         val skills = createSkills(playableBeatmap, false)
         val progressiveBeatmap = ProgressiveCalculationBeatmap(playableBeatmap)
 

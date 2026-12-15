@@ -14,7 +14,7 @@ class ModGravity : Mod() {
     override val description = "Objects fall from the sky!"
     override val type = ModType.Fun
     override val isRanked = true
-    override val iconTextureNameSuffix = "gravity"
+    override val hasIconTexture = false
 
     /**
      * The direction from which objects appear.

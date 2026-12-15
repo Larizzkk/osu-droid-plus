@@ -13,4 +13,5 @@ class Mod2B : Mod() {
     override val description = "Play in two-button style: sliders and spinners no longer lock your input."
     override val type = ModType.Fun
     override val isRanked = true
+    override val hasIconTexture = false
 }

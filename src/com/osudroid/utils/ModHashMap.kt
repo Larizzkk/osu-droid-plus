@@ -329,16 +329,21 @@ open class ModHashMap : ConcurrentHashMap<Class<out Mod>, Mod> {
             ModNightCore(),
             ModNoNotelock(),
             ModHalfTime(),
+            ModDaycore(),
             ModCustomSpeed(),
             ModWindDown(),
             ModWindUp(),
             ModPrecise(),
             ModReallyEasy(),
             ModPerfect(),
+            ModAccuracyChallenge(),
             ModSuddenDeath(),
             ModMuted(),
             ModSynesthesia(),
             ModScoreV2(),
+            ModAdaptiveSpeed(),
+            ModBarrelRoll(),
+            ModMissSpeed(),
             ModReplayV6()
         )
     }

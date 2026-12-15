@@ -33,6 +33,10 @@ class ModIcon(val mod: Mod) : UIContainer(), ISkinnable {
 
 
     private fun fetchTextureRegion(): TextureRegion? {
+        if (mod.iconTextureName.isEmpty()) {
+            return null
+        }
+
         return ResourceManager.getInstance().getTexture(mod.iconTextureName)?.takeUnless { it is BlankTextureRegion }
     }
 

@@ -12,6 +12,7 @@ class ModSmallCircle : Mod(), IModApplicableToDifficulty {
     override val acronym = "SC"
     override val description = "Who put ants in my beatmaps?"
     override val type = ModType.DifficultyIncrease
+    override val hasIconTexture = false
 
     override fun isCompatibleWith(other: Mod): Boolean {
         if (other is ModDifficultyAdjust) {

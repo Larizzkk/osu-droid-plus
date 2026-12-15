@@ -43,11 +43,10 @@ abstract class Mod {
     protected open val iconTextureNameSuffix
         get() = name.replace(" ", "").lowercase()
 
-    /**
-     * The texture name of the icon of this [Mod].
-     */
+    protected open val hasIconTexture = true
+
     val iconTextureName
-        get() = "selection-mod-${iconTextureNameSuffix}"
+        get() = if (hasIconTexture) "selection-mod-${iconTextureNameSuffix}" else ""
 
     /**
      * Whether scores with this [Mod] active can be submitted online.
@@ -74,6 +73,12 @@ abstract class Mod {
      * Should be `false` for cases where the user is not meant to apply the [Mod] by themselves.
      */
     open val isUserPlayable = true
+
+    /**
+     * Whether this [Mod] was ported from osu!lazer and should be grouped in the dedicated Lazer
+     * section of the mod menu instead of its usual [ModType] section.
+     */
+    open val isLazerMod = false
 
     /**
      * Whether this [Mod] is valid for multiplayer matches.

@@ -22,6 +22,7 @@ class ScoreMultiplierCalculator @JvmOverloads constructor(difficulty: BeatmapDif
 
         single<ModEasy>(0.8)
         single<ModNoFail>(0.5)
+        single<ModSpunOut>(0.9)
         single<ModReallyEasy>(0.3)
 
         // endregion
