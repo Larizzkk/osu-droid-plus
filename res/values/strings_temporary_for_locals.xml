@@ -70,6 +70,12 @@
     <string name="cheats_timewarp_summary">Changes the gameplay and audio speed</string>
     <string name="cheats_timewarp_rate_title">Timewarp rate</string>
     <string name="cheats_timewarp_rate_summary" formatted="false">50% is slower and easier, 200% is faster</string>
+    <string name="cheats_timewarp_as_cs_title">Change timewarp to Custom Speed mod</string>
+    <string name="cheats_timewarp_as_cs_summary">Applies the timewarp rate as the Custom Speed mod, so it also affects CS and is saved in replays</string>
+    <string name="cheats_circle_size_title">Circle Size</string>
+    <string name="cheats_circle_size_summary">Overrides the circle size for gameplay only; replays keep the original CS</string>
+    <string name="cheats_circle_size_value_title">Circle size value</string>
+    <string name="cheats_circle_size_value_summary" formatted="false">Value is CS × 10: 40 = 4.0, 0 = biggest, 200 = smallest</string>
     <string name="cheats_hd_remover_title">HD Remover</string>
     <string name="cheats_hd_remover_summary">Removes the Hidden visual effect while keeping the HD mod</string>
     <string name="cheats_fl_remover_title">FL Remover</string>
@@ -94,6 +100,14 @@
     <string name="plugins_author">by %1$s</string>
     <string name="plugins_reloaded">Plugins reloaded</string>
     <string name="plugins_folder_error">Could not open the plugins folder</string>
+
+    <string name="plugins_category_integrations">Stream integrations</string>
+    <string name="plugins_twitch_channel_title">Twitch channel</string>
+    <string name="plugins_twitch_channel_summary">Channel name for the “!np” chat bot. Empty turns it off.</string>
+    <string name="plugins_twitch_token_title">Twitch OAuth token</string>
+    <string name="plugins_twitch_token_summary">Token of the bot account, from twitchapps.com/tmi</string>
+    <string name="plugins_veadotube_port_title">veadotube port</string>
+    <string name="plugins_veadotube_port_summary">Port of veadotube mini on this device. 0 turns it off. Default 8085.</string>
 
     <string name="replay_analysis_title">Analysis</string>
     <string name="replay_analysis_show_tap_markers">Show tap markers</string>
@@ -127,5 +141,12 @@
     <string name="movements_tag_mover_6">TAG cursor 6 mover</string>
     <string name="movements_tag_mover_7">TAG cursor 7 mover</string>
     <string name="movements_tag_mover_8">TAG cursor 8 mover</string>
+
+    <string name="opt_automatic_cursor_sizing_title">Automatic cursor sizing</string>
+    <string name="opt_automatic_cursor_sizing_summary">Shrink the cursor on small circles and grow it on large ones, like osu!</string>
+
+    <string name="opt_cursor_ripple_title">Cursor ripples</string>
+    <string name="opt_cursor_ripple_summary">Draw a short expanding ring around the cursor on every press, like osu!</string>
+
 
 </resources>

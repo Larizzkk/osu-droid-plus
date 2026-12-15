@@ -105,6 +105,13 @@
             app:showSeekBarValue="true" />
 
         <CheckBoxPreference
+            android:defaultValue="false"
+            android:key="backgroundBlur"
+            android:summary="@string/droidplus_background_blur_summary"
+            android:title="@string/droidplus_background_blur_title"
+            app:layout="@layout/settings_preference_checkbox" />
+
+        <CheckBoxPreference
             android:defaultValue="true"
             android:key="seasonalEffectsEnabled"
             android:summary="@string/droidplus_seasonal_effects_summary"

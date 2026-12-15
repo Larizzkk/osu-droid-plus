@@ -66,6 +66,8 @@
     <string name="droidplus_parallax_summary">The background shifts slightly as you move</string>
     <string name="droidplus_parallax_strength_title">Parallax amount</string>
     <string name="droidplus_parallax_strength_summary">How much the background moves</string>
+    <string name="droidplus_background_blur_title">Blur beatmap background</string>
+    <string name="droidplus_background_blur_summary">Soften the beatmap background in the game, the menu and the map page</string>
     <string name="droidplus_triangles_title">Animated background</string>
     <string name="droidplus_triangles_summary">Moving shapes behind the playfield and in the menu</string>
 

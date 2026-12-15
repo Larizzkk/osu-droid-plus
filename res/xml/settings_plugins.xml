@@ -28,4 +28,23 @@
 
     </PreferenceCategory>
 
+    <PreferenceCategory android:title="@string/plugins_category_integrations">
+
+        <EditTextPreference
+            android:key="twitchNpChannel"
+            android:summary="@string/plugins_twitch_channel_summary"
+            android:title="@string/plugins_twitch_channel_title" />
+
+        <EditTextPreference
+            android:key="twitchNpToken"
+            android:summary="@string/plugins_twitch_token_summary"
+            android:title="@string/plugins_twitch_token_title" />
+
+        <EditTextPreference
+            android:key="veadotubePort"
+            android:summary="@string/plugins_veadotube_port_summary"
+            android:title="@string/plugins_veadotube_port_title" />
+
+    </PreferenceCategory>
+
 </androidx.preference.PreferenceScreen>

@@ -73,6 +73,20 @@
 
         <CheckBoxPreference
             android:defaultValue="false"
+            android:key="automaticCursorSizing"
+            android:summary="@string/opt_automatic_cursor_sizing_summary"
+            android:title="@string/opt_automatic_cursor_sizing_title"
+            app:layout="@layout/settings_preference_checkbox" />
+
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:key="cursorRipple"
+            android:summary="@string/opt_cursor_ripple_summary"
+            android:title="@string/opt_cursor_ripple_title"
+            app:layout="@layout/settings_preference_checkbox" />
+
+        <CheckBoxPreference
+            android:defaultValue="false"
             android:key="particles"
             android:summary="@string/opt_particles_summary"
             android:title="@string/opt_particles_title"

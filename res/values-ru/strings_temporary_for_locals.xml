@@ -33,4 +33,11 @@
     <string name="movements_tag_mover_6">Мувер курсора TAG 6</string>
     <string name="movements_tag_mover_7">Мувер курсора TAG 7</string>
     <string name="movements_tag_mover_8">Мувер курсора TAG 8</string>
+
+    <string name="opt_automatic_cursor_sizing_title">Автоматический размер курсора</string>
+    <string name="opt_automatic_cursor_sizing_summary">Уменьшать курсор на маленьких нотах и увеличивать на больших, как в osu!</string>
+
+    <string name="opt_cursor_ripple_title">Волны курсора</string>
+    <string name="opt_cursor_ripple_summary">Рисовать короткое расходящееся кольцо вокруг курсора при каждом нажатии, как в osu!</string>
+
 </resources>

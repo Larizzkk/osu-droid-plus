@@ -38,6 +38,32 @@
 
         <CheckBoxPreference
             android:defaultValue="false"
+            android:dependency="cheatTimewarp"
+            android:key="cheatTimewarpAsCustomSpeed"
+            android:summary="@string/cheats_timewarp_as_cs_summary"
+            android:title="@string/cheats_timewarp_as_cs_title"
+            app:layout="@layout/settings_preference_checkbox" />
+
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:key="cheatCircleSize"
+            android:summary="@string/cheats_circle_size_summary"
+            android:title="@string/cheats_circle_size_title"
+            app:layout="@layout/settings_preference_checkbox" />
+
+        <com.osudroid.ui.EditableSeekBarPreference
+            android:defaultValue="40"
+            android:dependency="cheatCircleSize"
+            android:key="cheatCircleSizeValue"
+            android:max="200"
+            android:summary="@string/cheats_circle_size_value_summary"
+            android:title="@string/cheats_circle_size_value_title"
+            app:layout="@layout/settings_preference_seekbar"
+            app:min="0"
+            app:showSeekBarValue="true" />
+
+        <CheckBoxPreference
+            android:defaultValue="false"
             android:key="cheatHdRemover"
             android:summary="@string/cheats_hd_remover_summary"
             android:title="@string/cheats_hd_remover_title"
