@@ -38,6 +38,7 @@ public class GameHelper {
     private static ModHalfTime halfTime;
     private static ModAutopilot autopilot;
     private static ModSuddenDeath suddenDeath;
+    private static ModTargetPractice targetPractice;
     private static ModPerfect perfect;
     private static ModSynesthesia synesthesia;
     private static ModScoreV2 scoreV2;
@@ -47,9 +48,14 @@ public class GameHelper {
     private static ModFreezeFrame freezeFrame;
     private static ModApproachDifferent approachDifferent;
     private static ModGravity gravity;
+    private static ModBarrelRoll barrelRoll;
+    private static ModAdaptiveSpeed adaptiveSpeed;
+    private static ModMissSpeed missSpeed;
+    private static ModAccuracyChallenge accuracyChallenge;
     private static Mod2B twoButtons;
     private static boolean isKiai = false;
     private static ModAutoplay autoplay;
+    private static ModSpunOut spunOut;
     private static double beatLength = 0;
     private static double currentBeatTime = 0;
     private static boolean samplesMatchPlaybackRate;
@@ -310,6 +316,18 @@ public class GameHelper {
         GameHelper.suddenDeath = suddenDeath;
     }
 
+    public static ModTargetPractice getTargetPractice() {
+        return targetPractice;
+    }
+
+    public static boolean isTargetPractice() {
+        return targetPractice != null;
+    }
+
+    public static void setTargetPractice(final ModTargetPractice targetPractice) {
+        GameHelper.targetPractice = targetPractice;
+    }
+
     public static ModPerfect getPerfect() {
         return perfect;
     }
@@ -380,6 +398,54 @@ public class GameHelper {
 
     public static void setGravity(final ModGravity gravity) {
         GameHelper.gravity = gravity;
+    }
+
+    public static ModBarrelRoll getBarrelRoll() {
+        return barrelRoll;
+    }
+
+    public static boolean isBarrelRoll() {
+        return barrelRoll != null;
+    }
+
+    public static void setBarrelRoll(final ModBarrelRoll barrelRoll) {
+        GameHelper.barrelRoll = barrelRoll;
+    }
+
+    public static ModAdaptiveSpeed getAdaptiveSpeed() {
+        return adaptiveSpeed;
+    }
+
+    public static boolean isAdaptiveSpeed() {
+        return adaptiveSpeed != null;
+    }
+
+    public static void setAdaptiveSpeed(final ModAdaptiveSpeed adaptiveSpeed) {
+        GameHelper.adaptiveSpeed = adaptiveSpeed;
+    }
+
+    public static ModMissSpeed getMissSpeed() {
+        return missSpeed;
+    }
+
+    public static boolean isMissSpeed() {
+        return missSpeed != null;
+    }
+
+    public static void setMissSpeed(final ModMissSpeed missSpeed) {
+        GameHelper.missSpeed = missSpeed;
+    }
+
+    public static ModAccuracyChallenge getAccuracyChallenge() {
+        return accuracyChallenge;
+    }
+
+    public static void setAccuracyChallenge(final ModAccuracyChallenge accuracyChallenge) {
+        GameHelper.accuracyChallenge = accuracyChallenge;
+    }
+
+    public static boolean isAccuracyChallenge() {
+        return accuracyChallenge != null;
     }
 
     public static ModScoreV2 getScoreV2() {
@@ -460,6 +526,18 @@ public class GameHelper {
 
     public static void setAutoplay(final ModAutoplay autoplay) {
         GameHelper.autoplay = autoplay;
+    }
+
+    public static ModSpunOut getSpunOut() {
+        return spunOut;
+    }
+
+    public static boolean isSpunOut() {
+        return spunOut != null;
+    }
+
+    public static void setSpunOut(final ModSpunOut spunOut) {
+        GameHelper.spunOut = spunOut;
     }
 
     public static float Round(double value, int digits) throws NumberFormatException {
