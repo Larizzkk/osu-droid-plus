@@ -4,6 +4,7 @@ import android.app.Activity
 import android.view.*
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import com.osudroid.graphics.BloomEffect
 import com.reco1l.andengine.component.*
 import com.reco1l.andengine.ui.*
 import com.rian.andengine.HUD
@@ -237,6 +238,9 @@ class UIEngine(val context: Activity, options: EngineOptions) : Engine(options),
         mScene?.onDetached()
         super.setScene(scene)
         scene?.onAttached()
+
+        // Starts the blur transition over the new scene, if Shader effects are on.
+        BloomEffect.onSceneChanged()
     }
 
     /**

@@ -46,6 +46,7 @@ import com.osudroid.beatmaplisting.BeatmapListing;
 import com.osudroid.beatmaps.BeatmapCache;
 import com.osudroid.data.DatabaseManager;
 import com.osudroid.debug.DebugPlaygroundScene;
+import com.osudroid.graphics.BloomEffect;
 import com.osudroid.graphics.shader.CursorBlurOverlay;
 import com.osudroid.plugin.PluginManager;
 import com.osudroid.plugin.PluginPauseHandler;
@@ -433,6 +434,9 @@ public class MainActivity extends BaseGameActivity implements
         this.mRenderSurfaceView.setEGLConfigChooser(8, 8, 8, 8, 24, 0);
         this.mRenderSurfaceView.getHolder().setFormat(PixelFormat.RGB_888);
         this.mRenderSurfaceView.setRenderer(this.mEngine);
+
+        // Shader effects (bloom) post-processing, toggled in the graphics settings.
+        BloomEffect.install();
 
         if (BuildConfig.DEBUG && BuildSettings.DEBUG_FRAME_DELAY_INTERVAL > 0) {
             this.mRenderSurfaceView.setDebugFrameDelay(
