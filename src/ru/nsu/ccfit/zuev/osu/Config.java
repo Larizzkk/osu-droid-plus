@@ -13,6 +13,7 @@ import androidx.preference.PreferenceManager;
 
 
 import java.io.File;
+import java.util.Calendar;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
@@ -76,6 +77,7 @@ public class Config {
         hideReplaySettingsPanel,
         hideInGameUI,
         parallaxEnabled,
+        backgroundBlur,
         enableStoryboard,
         safeBeatmapBg,
         useNightcoreOnMultiplayer,
@@ -91,6 +93,8 @@ public class Config {
         cheatAimAssist,
         cheatTapAssist,
         cheatTimewarp,
+        cheatTimewarpAsCustomSpeed,
+        cheatCircleSize,
         cheatHdRemover,
         cheatFlRemover;
 
@@ -105,6 +109,7 @@ public class Config {
         offset,
         cheatTimewarpRate,
         cheatAimAssistHitbox,
+        cheatCircleSizeValue,
         backgroundBrightness,
         playfieldSize,
         playfieldHorizontalPosition,
@@ -173,6 +178,7 @@ public class Config {
         dimHitObjects = prefs.getBoolean("dimHitObjects", true);
         hideHitObjectNumbers = prefs.getBoolean("hideHitObjectNumbers", false);
         parallaxEnabled = prefs.getBoolean("parallaxEnabled", false);
+        backgroundBlur = prefs.getBoolean("backgroundBlur", false);
         forceMaxRefreshRate = prefs.getBoolean("forceMaxRefreshRate", false);
         frameLimiter = FrameLimiterMode.parse(prefs.getString("frameLimiter", null));
 
@@ -268,6 +274,9 @@ public class Config {
         cheatAimAssistHitbox = prefs.getInt("cheatAimAssistHitbox", 0);
         cheatTapAssist = prefs.getBoolean("cheatTapAssist", false);
         cheatTimewarp = prefs.getBoolean("cheatTimewarp", false);
+        cheatTimewarpAsCustomSpeed = prefs.getBoolean("cheatTimewarpAsCustomSpeed", false);
+        cheatCircleSize = prefs.getBoolean("cheatCircleSize", false);
+        cheatCircleSizeValue = prefs.getInt("cheatCircleSizeValue", 40) / 10f;
         cheatHdRemover = prefs.getBoolean("cheatHdRemover", false);
         cheatFlRemover = prefs.getBoolean("cheatFlRemover", false);
         cheatTimewarpRate = prefs.getInt("cheatTimewarpRate", 100) / 100f;
@@ -381,14 +390,41 @@ public class Config {
         return areCheatsAllowed() && cheatFlRemover;
     }
 
-    public static float getCheatTimewarpRate() {
+    /**
+     * Whether the timewarp cheat is applied as the Custom Speed mod instead of a separate
+     * multiplier, so it also applies to (and is recorded with) the Custom Speed mod.
+     */
+    public static boolean isCheatTimewarpAsCustomSpeed() {
+        return areCheatsAllowed() && cheatTimewarpAsCustomSpeed;
+    }
+
+    /**
+     * The raw timewarp rate, regardless of whether it is applied as the Custom Speed mod.
+     */
+    public static float getCheatTimewarpRateRaw() {
         return isCheatTimewarp() ? Math.max(0.5f, Math.min(2f, cheatTimewarpRate)) : 1f;
+    }
+
+    public static float getCheatTimewarpRate() {
+        // When converted to the Custom Speed mod, the rate is carried by the mod itself.
+        return isCheatTimewarpAsCustomSpeed() ? 1f : getCheatTimewarpRateRaw();
+    }
+
+    public static boolean isCheatCircleSize() {
+        return areCheatsAllowed() && cheatCircleSize;
+    }
+
+    /**
+     * The circle size forced by the Circle Size cheat.
+     */
+    public static float getCheatCircleSize() {
+        return Math.max(0f, Math.min(20f, cheatCircleSizeValue));
     }
 
     /** Whether any cheat is toggled on, regardless of the current game mode. */
     public static boolean isAnyCheatEnabled() {
         return cheatAimAssist || cheatTapAssist || cheatTimewarp
-                || cheatHdRemover || cheatFlRemover;
+                || cheatCircleSize || cheatHdRemover || cheatFlRemover;
     }
 
     /** Whether the current play must be submitted to the separate cheat pool. */
@@ -919,6 +955,34 @@ public class Config {
     public static void setParallaxEnabled(boolean enabled) {
         parallaxEnabled = enabled;
         setBoolean("parallaxEnabled", enabled);
+    }
+
+    /**
+     * Whether the beatmap background is blurred when it is loaded (setting "backgroundBlur").
+     */
+    public static boolean isBackgroundBlurEnabled() {
+        return getBoolean("backgroundBlur", false);
+    }
+
+    public static void setBackgroundBlur(boolean enabled) {
+        backgroundBlur = enabled;
+        setBoolean("backgroundBlur", enabled);
+    }
+
+    /**
+     * Whether the shader effects are drawn.
+     *
+     * There is no settings switch: the hidden "shaderEffects" preference is still
+     * honoured, and on 1 April the prank turns the effect on for the whole day.
+     */
+    public static boolean isShaderEffectsEnabled() {
+        if (getBoolean("shaderEffects", false)) {
+            return true;
+        }
+
+        Calendar calendar = Calendar.getInstance();
+        return calendar.get(Calendar.MONTH) == Calendar.APRIL
+                && calendar.get(Calendar.DAY_OF_MONTH) == 1;
     }
 
     public static boolean isForceMaxRefreshRate() {
