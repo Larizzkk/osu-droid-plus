@@ -293,6 +293,16 @@ class GameplayHUD : UIContainer(), IGameplayEvents {
         elementSelector?.onGameplayTouchDown(time)
     }
 
+    override fun onKeyPress(cursorId: Int) {
+        forEachElement { it.onKeyPress(cursorId) }
+        elementSelector?.onKeyPress(cursorId)
+    }
+
+    override fun onKeyRelease(cursorId: Int) {
+        forEachElement { it.onKeyRelease(cursorId) }
+        elementSelector?.onKeyRelease(cursorId)
+    }
+
     override fun onHitObjectLifetimeStart(obj: HitObject) {
         forEachElement { it.onHitObjectLifetimeStart(obj) }
         elementSelector?.onHitObjectLifetimeStart(obj)

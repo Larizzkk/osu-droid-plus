@@ -18,6 +18,15 @@ interface IGameplayEvents {
      */
     fun onGameplayTouchDown(time: Float)
 
+    /**
+     * Called for every press of a cursor (real touches and replay touches).
+     * The index is the cursor id: 0 is the first key, 1 is the second key.
+     */
+    fun onKeyPress(cursorId: Int) {}
+
+    /** Counterpart of [onKeyPress], fired when the cursor is released. */
+    fun onKeyRelease(cursorId: Int) {}
+
     fun onHitObjectLifetimeStart(obj: HitObject)
 
     /**

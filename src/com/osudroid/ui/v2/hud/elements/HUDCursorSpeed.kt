@@ -22,8 +22,9 @@ import kotlin.math.sqrt
  * soon as the finger rests, so lifting and putting the finger down again starts
  * a fresh burst instead of reporting a jump.
  *
- * Under autoplay there is no finger to read, so the auto cursor is sampled with
- * the frame length instead.
+ * Under autoplay and autopilot there is no finger driving the cursor, so the
+ * auto cursor is sampled with the frame length instead. Relax still uses the
+ * player's finger for movement, so it keeps the touch path.
  */
 class HUDCursorSpeed : HUDStatisticCounter("Speed") {
 
@@ -66,7 +67,7 @@ class HUDCursorSpeed : HUDStatisticCounter("Speed") {
             return
         }
 
-        if (GameHelper.isAutoplay()) {
+        if (GameHelper.isAutoplay() || GameHelper.isAutopilot()) {
             sampleAutoCursor(gameScene, secondsElapsed)
         } else {
             sampleTouch(gameScene)

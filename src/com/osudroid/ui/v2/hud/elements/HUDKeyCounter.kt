@@ -33,9 +33,6 @@ class HUDKeyCounter : HUDElement() {
     /** Boxes by cursor index, in creation order. */
     private val boxes = mutableMapOf<Int, KeyBox>()
 
-    /** Previous pressed state per cursor, to detect press transitions. */
-    private val lastPressed = mutableMapOf<Int, Boolean>()
-
     private val isSimulated
         get() = GameHelper.isAutoplay() || GameHelper.isRelax()
 
@@ -169,17 +166,24 @@ class HUDKeyCounter : HUDElement() {
             return
         }
 
-        for (i in 0 until gameScene.cursorsCount) {
-            val pressed = gameScene.getCursor(i).mouseDown
-            val wasPressed = lastPressed[i] ?: false
+    }
 
-            if (pressed && !wasPressed) {
-                getOrCreateBox(i)?.increment()
-            }
-
-            lastPressed[i] = pressed
-            boxes[i]?.setPressed(pressed)
+    override fun onKeyPress(cursorId: Int) {
+        if (isSimulated) {
+            return
         }
+
+        val box = getOrCreateBox(cursorId) ?: return
+        box.increment()
+        box.setPressed(true)
+    }
+
+    override fun onKeyRelease(cursorId: Int) {
+        if (isSimulated) {
+            return
+        }
+
+        boxes[cursorId]?.setPressed(false)
     }
 
     override fun onNoteHit(statistics: StatisticV2) {
@@ -237,7 +241,6 @@ class HUDKeyCounter : HUDElement() {
 
     override fun onSeek() {
         boxes.values.forEach(KeyBox::resetCount)
-        lastPressed.clear()
 
         simulatedReleases.clear()
         heldBox = null
