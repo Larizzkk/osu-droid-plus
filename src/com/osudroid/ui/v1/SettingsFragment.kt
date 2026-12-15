@@ -821,6 +821,9 @@ class SettingsFragment : SettingsFragment() {
         findPreference<CheckBoxPreference>("cheatAimAssist")?.isEnabled = enabled
         findPreference<CheckBoxPreference>("cheatTapAssist")?.isEnabled = enabled
         findPreference<CheckBoxPreference>("cheatTimewarp")?.isEnabled = enabled
+        findPreference<CheckBoxPreference>("cheatTimewarpAsCustomSpeed")?.isEnabled = enabled
+        findPreference<CheckBoxPreference>("cheatCircleSize")?.isEnabled = enabled
+        findPreference<SeekBarPreference>("cheatCircleSizeValue")?.isEnabled = enabled
         findPreference<CheckBoxPreference>("cheatHdRemover")?.isEnabled = enabled
         findPreference<CheckBoxPreference>("cheatFlRemover")?.isEnabled = enabled
         findPreference<SeekBarPreference>("cheatTimewarpRate")?.isEnabled = enabled
