@@ -128,6 +128,9 @@ public class MainScene implements IUpdateHandler {
     /** The scene background sprite ("menu-background"); owned by SpriteBackground. */
     private Sprite menuBgSprite = null;
     private float menuBgBaseY = 0f;
+    /** Unscaled top-left Y of the current and fading menu backgrounds. */
+    private float backgroundBaseY = 0f;
+    private float lastBackgroundBaseY = 0f;
     private Sprite music_nowplay;
     // Music repeat toggle, 1:1 with the legacy main menu.
     private boolean musicRepeat = false;
@@ -238,7 +241,16 @@ public class MainScene implements IUpdateHandler {
         seasonalTheme = SeasonalTheme.resolve();
         Debug.i("Load: mainMenuLoaded()");
         VibratorManager.INSTANCE.init(context);
-        scene = new UIScene();
+        scene = new UIScene() {
+            @Override
+            public boolean onSceneTouchEvent(final TouchEvent pSceneTouchEvent) {
+                // Runs before touch areas consume the event, so the parallax
+                // also sees touches on buttons and always gets ACTION_UP.
+                setSnowPointerX(pSceneTouchEvent.getX());
+                handleParallaxTouch(pSceneTouchEvent);
+                return super.onSceneTouchEvent(pSceneTouchEvent);
+            }
+        };
 
         final TextureRegion tex = ResourceManager.getInstance().getTexture("menu-background");
 
@@ -261,27 +273,6 @@ public class MainScene implements IUpdateHandler {
         lastBackground = new Sprite(0, 0, Config.getRES_WIDTH(), Config.getRES_HEIGHT(), ResourceManager.getInstance().getTexture("emptyavatar"));
 
         refreshParallaxSettings();
-        scene.setOnSceneTouchListener((pScene, pTouchEvent) -> {
-            setSnowPointerX(pTouchEvent.getX());
-
-            if (!parallaxEnabled) {
-                return false;
-            }
-
-            // Only the menu background moves: never swallow the event (touch areas
-            // and the menu still need it), so always return false.
-            if (pTouchEvent.getAction() != TouchEvent.ACTION_UP) {
-                float cx = Config.getRES_WIDTH() / 2f;
-                float cy = Config.getRES_HEIGHT() / 2f;
-
-                if (cx > 0f && cy > 0f) {
-                    parallaxTargetX = Math.max(-1f, Math.min(1f, (pTouchEvent.getX() - cx) / cx));
-                    parallaxTargetY = Math.max(-1f, Math.min(1f, (pTouchEvent.getY() - cy) / cy));
-                }
-            }
-
-            return false;
-        });
 
         // Falling particles are created lazily by updateSeasonalVisuals() once
         // the theme is known: snow in winter, hearts on Valentine's Day, leaves
@@ -564,7 +555,9 @@ public class MainScene implements IUpdateHandler {
         scene.attachChild(spectrumAnchor);
 
         spectrum = new MenuVisualizer();
-        spectrum.setLogoSize(logo.getWidth() * logo.getScaleX());
+        // Base size only: the per-frame heartbeat scale is copied from the logo
+        // in onManagedUpdate(), so bars and radius pulse with the cookie.
+        spectrum.setLogoSize(logo.getWidth());
         spectrumAnchor.attachChild(spectrum);
 
         TextureRegion starRegion = ResourceManager.getInstance().getTexture("star");
@@ -1044,6 +1037,36 @@ public class MainScene implements IUpdateHandler {
         // from the same preference, so both surfaces always agree.
         parallaxEnabled = Config.isParallaxEnabled();
         parallaxStrength = Math.max(0f, Math.min(1f, Config.getInt("parallaxStrength", 10) / 100f));
+        if (!parallaxEnabled) {
+            parallaxTargetX = 0f;
+            parallaxTargetY = 0f;
+        }
+    }
+
+    /**
+     * Tracks the finger for the menu parallax. Every touch event of the scene
+     * goes through here, even when a button consumes it; lifting the finger
+     * releases the target so the background eases back to the centre.
+     */
+    private void handleParallaxTouch(TouchEvent event) {
+        if (!parallaxEnabled) {
+            return;
+        }
+
+        int action = event.getAction();
+        if (action == TouchEvent.ACTION_UP || action == TouchEvent.ACTION_CANCEL
+                || action == TouchEvent.ACTION_OUTSIDE) {
+            parallaxTargetX = 0f;
+            parallaxTargetY = 0f;
+            return;
+        }
+
+        float cx = Config.getRES_WIDTH() / 2f;
+        float cy = Config.getRES_HEIGHT() / 2f;
+        if (cx > 0f && cy > 0f) {
+            parallaxTargetX = Math.max(-1f, Math.min(1f, (event.getX() - cx) / cx));
+            parallaxTargetY = Math.max(-1f, Math.min(1f, (event.getY() - cy) / cy));
+        }
     }
 
     /**
@@ -1058,31 +1081,38 @@ public class MainScene implements IUpdateHandler {
         }
 
         if (!parallaxEnabled || parallaxStrength <= 0f) {
+            parallaxTargetX = 0f;
+            parallaxTargetY = 0f;
             if (parallaxApplied) {
                 parallaxApplied = false;
                 parallaxOffsetX = 0f;
                 parallaxOffsetY = 0f;
-                resetParallaxSprite(background, 0f, 0f);
-                resetParallaxSprite(lastBackground, 0f, 0f);
+                resetParallaxSprite(background, 0f, backgroundBaseY);
+                resetParallaxSprite(lastBackground, 0f, lastBackgroundBaseY);
                 resetParallaxSprite(menuBgSprite, 0f, menuBgBaseY);
                 if (triangleBg != null) triangleBg.setParallax(0f, 0f);
             }
             return;
         }
 
-        float lerp = Math.min(1f, dt * 8f);
+        // Frame-time based smoothing: same speed at 60, 90 and 120 Hz.
+        float step = Math.max(0f, Math.min(dt, 0.1f));
+        float lerp = 1f - (float) Math.exp(-step * 8f);
         parallaxOffsetX += (parallaxTargetX - parallaxOffsetX) * lerp;
         parallaxOffsetY += (parallaxTargetY - parallaxOffsetY) * lerp;
+        if (Math.abs(parallaxOffsetX) < 0.0005f) parallaxOffsetX = 0f;
+        if (Math.abs(parallaxOffsetY) < 0.0005f) parallaxOffsetY = 0f;
 
-        // 6% overscan is enough for the maximum shift of this strength.
-        float scale = 1f + 0.06f * parallaxStrength;
+        // Overscan matches the gameplay formula: 10% of the strength, half of
+        // that extra size is the maximum shift on each side.
+        float scale = 1f + 0.1f * parallaxStrength;
         float halfW = Config.getRES_WIDTH() * (scale - 1f) * 0.5f;
         float halfH = Config.getRES_HEIGHT() * (scale - 1f) * 0.5f;
 
         float dx = parallaxOffsetX * halfW;
         float dy = parallaxOffsetY * halfH;
-        applyParallaxSprite(background, scale, dx, dy, 0f, 0f);
-        applyParallaxSprite(lastBackground, scale, dx, dy, 0f, 0f);
+        applyParallaxSprite(background, scale, dx, dy, 0f, backgroundBaseY);
+        applyParallaxSprite(lastBackground, scale, dx, dy, 0f, lastBackgroundBaseY);
         applyParallaxSprite(menuBgSprite, scale, dx, dy, 0f, menuBgBaseY);
         if (triangleBg != null) triangleBg.setParallax(dx, dy);
         parallaxApplied = true;
@@ -1095,7 +1125,8 @@ public class MainScene implements IUpdateHandler {
         }
 
         if (sprite.getScaleX() != scale) {
-            sprite.setScaleCenter(Config.getRES_WIDTH() / 2f, Config.getRES_HEIGHT() / 2f);
+            // Scale centre is in local sprite coordinates, not scene pixels.
+            sprite.setScaleCenter(sprite.getWidth() / 2f, sprite.getHeight() / 2f);
             sprite.setScale(scale);
         }
 
@@ -1108,15 +1139,31 @@ public class MainScene implements IUpdateHandler {
         }
 
         if (sprite.getScaleX() != 1f) {
-            sprite.setScaleCenter(Config.getRES_WIDTH() / 2f, Config.getRES_HEIGHT() / 2f);
+            sprite.setScaleCenter(sprite.getWidth() / 2f, sprite.getHeight() / 2f);
             sprite.setScale(1f);
         }
 
         sprite.setPosition(baseX, baseY);
     }
 
+    private void syncSpectrumToLogo() {
+        if (spectrumAnchor == null || logo == null) {
+            return;
+        }
+
+        spectrumAnchor.setPosition(
+                logo.getX() + logo.getWidth() / 2f,
+                logo.getY() + logo.getHeight() / 2f);
+        spectrumAnchor.setRotation(logo.getRotation());
+
+        if (spectrum != null) {
+            spectrum.setScale(logo.getScaleX(), logo.getScaleY());
+        }
+    }
+
     @Override
     public void onUpdate(final float pSecondsElapsed) {
+        syncSpectrumToLogo();
         updateParallax(pSecondsElapsed);
         beatPassTime += pSecondsElapsed * 1000;
 
@@ -1334,19 +1381,6 @@ public class MainScene implements IUpdateHandler {
                     particleEnabled = false;
                 }
 
-                // Anchor the visualiser to the osu!cookie for this frame. The logo
-                // slides to the left while the menu is open and bounces back on its
-                // own, and it rotates during the exit animation.
-                if (spectrumAnchor != null && logo != null) {
-                    spectrumAnchor.setPosition(
-                            logo.getX() + logo.getWidth() / 2f,
-                            logo.getY() + logo.getHeight() / 2f);
-                    spectrumAnchor.setRotation(logo.getRotation());
-                    if (spectrum != null) {
-                        spectrum.setLogoSize(logo.getWidth() * logo.getScaleX());
-                    }
-                }
-
                 visualizerSettingsAge += pSecondsElapsed;
                 if (visualizerSettingsAge >= 0.5f) {
                     visualizerSettingsAge = 0f;
@@ -1554,8 +1588,9 @@ public class MainScene implements IUpdateHandler {
                     float height = tex.getHeight();
                     height *= Config.getRES_WIDTH()
                             / (float) tex.getWidth();
+                    backgroundBaseY = (Config.getRES_HEIGHT() - height) / 2f;
                     background = new Sprite(0,
-                            (Config.getRES_HEIGHT() - height) / 2, Config
+                            backgroundBaseY, Config
                             .getRES_WIDTH(), height, tex);
                     lastBackground.registerEntityModifier(new org.anddev.andengine.entity.modifier.AlphaModifier(1.5f, 1, 0, new IEntityModifier.IEntityModifierListener() {
                         @Override
@@ -1569,6 +1604,7 @@ public class MainScene implements IUpdateHandler {
                         }
                     }));
                     lastBackground = background;
+                    lastBackgroundBaseY = backgroundBaseY;
                     if (triangleBg != null) {
                         triangleBg.setBackgroundPath(ResourceManager.getInstance().getLoadedBackgroundPath());
                     }
