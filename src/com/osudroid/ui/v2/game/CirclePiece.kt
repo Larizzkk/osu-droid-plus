@@ -48,6 +48,13 @@ open class CirclePiece(
         circle.color = color
     }
 
+    /**
+     * Schedules a colour transition for the circle body only.
+     */
+    fun circleColorAt(startTime: Float, red: Float, green: Float, blue: Float, duration: Float) {
+        circle.beginAbsoluteSequence(startTime) { colorTo(red, green, blue, duration) }
+    }
+
     fun setCircleTextureRegion(circleTexture: String) {
         circle.textureRegion = ResourceManager.getInstance().getTexture(circleTexture)
     }

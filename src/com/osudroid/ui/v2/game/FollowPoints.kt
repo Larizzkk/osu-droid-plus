@@ -163,9 +163,9 @@ object FollowPointConnection {
             fp.rotation = rotation
             fp.alpha = 0f
 
-            // Append instead of inserting at index 0: the triangle background lives in this
-            // same scene, and inserting at 0 put the follow points behind it.
-            scene.attachChild(fp)
+            // Insert at index 0 so the follow points render below the hit objects, matching the
+            // reference renderer where they sit behind the hit object container.
+            scene.attachChild(fp, 0)
 
             fp.beginAbsoluteSequence(fadeInTime) {
                 fadeIn(endFadeInTime)
