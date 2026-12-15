@@ -352,6 +352,10 @@ public class PluginManager {
         PluginRectManager.init(fgScene);
         PluginTextManager.init(fgScene);
         GameState.setPlaying(true);
+        GameState.resetKeyCounts();
+
+        TwitchNpBot.start();
+        VeadotubeClient.start();
     }
 
     /**
@@ -367,6 +371,8 @@ public class PluginManager {
         PluginEventHistory.clear();
         PluginEventBus.clear();
         PluginPauseHandler.clear();
+        TwitchNpBot.stop();
+        VeadotubeClient.stop();
         GameState.reset();
     }
 

@@ -35,13 +35,43 @@ public class GameState {
     // === Key state (filled by GameScene each frame) ===
     private static boolean k1 = false, k2 = false, m1 = false, m2 = false;
 
+    private static int k1Presses, k2Presses, m1Presses, m2Presses;
+
     public static void setKeyState(String key, boolean pressed) {
         switch (key) {
-            case "k1": k1 = pressed; break;
-            case "k2": k2 = pressed; break;
-            case "m1": m1 = pressed; break;
-            case "m2": m2 = pressed; break;
+            case "k1":
+                if (pressed && !k1) k1Presses++;
+                k1 = pressed;
+                break;
+            case "k2":
+                if (pressed && !k2) k2Presses++;
+                k2 = pressed;
+                break;
+            case "m1":
+                if (pressed && !m1) m1Presses++;
+                m1 = pressed;
+                break;
+            case "m2":
+                if (pressed && !m2) m2Presses++;
+                m2 = pressed;
+                break;
         }
+    }
+
+    /** Number of presses of the given key in the current play. */
+    public static int getKeyPressCount(String key) {
+        switch (key) {
+            case "k1": return k1Presses;
+            case "k2": return k2Presses;
+            case "m1": return m1Presses;
+            case "m2": return m2Presses;
+            default: return 0;
+        }
+    }
+
+    public static void resetKeyCounts() {
+        k1 = k2 = m1 = m2 = false;
+        k1Presses = k2Presses = m1Presses = m2Presses = 0;
     }
 
     public static boolean isKeyDown(String key) {
@@ -81,6 +111,8 @@ public class GameState {
     private static String beatmapDifficulty = "";
     private static String beatmapMD5 = "";
     private static String beatmapCreator = "";
+    private static String playerName = "";
+    private static float starRating = 0;
     private static int beatmapLength = 0;
     private static int beatmapMaxCombo = 0;
     private static float bpm = 0;
@@ -131,6 +163,15 @@ public class GameState {
     public static int getMisses() { return misses; }
     public static float getUnstableRate() { return unstableRate; }
     public static float getPP() { return pp; }
+
+    private static float ppIfFC = -1;
+    private static int sliderBreaks = 0;
+
+    public static void setPPIfFC(float v) { ppIfFC = v; }
+    public static float getPPIfFC() { return ppIfFC; }
+
+    public static void setSliderBreaks(int v) { sliderBreaks = v; }
+    public static int getSliderBreaks() { return sliderBreaks; }
     public static float getAR() { return ar; }
     public static float getCS() { return cs; }
     public static float getOD() { return od; }
@@ -153,6 +194,8 @@ public class GameState {
     public static String getBeatmapDifficulty() { return beatmapDifficulty; }
     public static String getBeatmapMD5() { return beatmapMD5; }
     public static String getBeatmapCreator() { return beatmapCreator; }
+    public static String getPlayerName() { return playerName; }
+    public static float getStarRating() { return starRating; }
     public static int getBeatmapLength() { return beatmapLength; }
     public static int getBeatmapMaxCombo() { return beatmapMaxCombo; }
     public static float getBPM() { return bpm; }
@@ -166,6 +209,14 @@ public class GameState {
 
     public static void setBpm(float value) {
         bpm = Float.isFinite(value) ? value : 0;
+    }
+
+    public static void setPlayerName(String value) {
+        playerName = value == null ? "" : value;
+    }
+
+    public static void setStarRating(float value) {
+        starRating = Float.isFinite(value) ? Math.max(0, value) : 0;
     }
 
     /**
@@ -245,6 +296,7 @@ public class GameState {
         cursorX = 0; cursorY = 0;
         beatmapName = ""; beatmapArtist = ""; beatmapDifficulty = ""; beatmapMD5 = "";
         beatmapCreator = ""; beatmapLength = 0; beatmapMaxCombo = 0; bpm = 0;
+        playerName = ""; starRating = 0;
         frameTimeMs = 0; fps = 0;
         activeMods = "";
         isKiai = false; isSliderTracking = false; isFlashlight = false;
