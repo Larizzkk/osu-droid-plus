@@ -27,6 +27,8 @@ import com.osudroid.mods.ModCustomSpeed;
 import com.osudroid.mods.ModDifficultyAdjust;
 import com.osudroid.mods.ModFlashlight;
 import com.osudroid.mods.ModNightCore;
+import com.osudroid.mods.ModPractice;
+import com.osudroid.mods.ModTargetPractice;
 import com.osudroid.mods.ModOldNightCore;
 import com.osudroid.ui.SendingPanel;
 import org.anddev.andengine.engine.Engine;
@@ -574,7 +576,8 @@ public class ScoringScene {
             ResourceManager.getInstance().getSound("applause").play();
 
             // Save score
-            if (stat.getTotalScoreWithMultiplier() <= 0 || mods.contains(ModAutoplay.class) ||
+            if (stat.getTotalScoreWithMultiplier() <= 0 || mods.contains(ModAutoplay.class)
+                    || mods.contains(ModPractice.class) || mods.contains(ModTargetPractice.class) ||
                     (Multiplayer.isMultiplayer &&
                         ((Multiplayer.room != null && Multiplayer.room.isTeamVersus()) || game.hasFailed))) {
                 return;

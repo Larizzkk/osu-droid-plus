@@ -92,6 +92,8 @@ public class StatisticV2 implements Serializable {
      * The current performance points.
      */
     private double pp = 0f;
+    private double ppIfFC = 0f;
+    private int sliderBreaks = 0;
 
 
     public StatisticV2() {}
@@ -197,6 +199,8 @@ public class StatisticV2 implements Serializable {
                 scoreMaxCombo = currentCombo;
             }
             currentCombo = 0;
+            // A combo break without a miss judgement is a slider break.
+            sliderBreaks++;
             return;
         }
 
@@ -695,6 +699,24 @@ public class StatisticV2 implements Serializable {
         return pp;
     }
 
+    /** PP of the current play if every miss were a 300 and the combo were full. */
+    public void setPPIfFC(double value) {
+        ppIfFC = value;
+    }
+
+    public double getPPIfFC() {
+        return ppIfFC;
+    }
+
+    /** Combo breaks that were caused by a slider, not by a miss judgement. */
+    public int getSliderBreaks() {
+        return sliderBreaks;
+    }
+
+    public void setSliderBreaks(int value) {
+        sliderBreaks = value;
+    }
+
     /**
      * Resets the statistics to their initial values.
      */
@@ -724,6 +746,8 @@ public class StatisticV2 implements Serializable {
         negativeHitOffsetSum = 0;
         unstableRate = 0;
         pp = 0;
+        ppIfFC = 0;
+        sliderBreaks = 0;
     }
 
     /**
