@@ -31,6 +31,7 @@ class GameLoaderScene(private val gameScene: GameScene, private val beatmapInfo:
 
     private val dimBox: UIBox
     private val mainContainer: UIContainer
+    private lateinit var backgroundSprite: UISprite
 
     private val beatmapOptions = DatabaseManager.beatmapOptionsTable.getOptions(beatmapInfo.setDirectory)
         ?: BeatmapOptions(beatmapInfo.setDirectory)
@@ -42,7 +43,7 @@ class GameLoaderScene(private val gameScene: GameScene, private val beatmapInfo:
         ResourceManager.getInstance().loadHighQualityAsset("back-arrow", "back-arrow.png")
 
         // Background
-        sprite {
+        backgroundSprite = sprite {
             width = FillParent
             height = FillParent
             scaleType = ScaleType.Crop
@@ -164,6 +165,33 @@ class GameLoaderScene(private val gameScene: GameScene, private val beatmapInfo:
     }
 
     /**
+     * Reloads the beatmap background with the current blur setting. The game
+     * scene gets the new texture too, so the change applies to this play.
+     */
+    private fun reloadBackground() {
+        if (Config.isSafeBeatmapBg()) {
+            return
+        }
+
+        val path = beatmapInfo.backgroundPath ?: return
+        val texture = ResourceManager.getInstance().loadBackground(path) ?: return
+
+        backgroundSprite.textureRegion = texture
+        // Reuse the texture that was just loaded: loading it again would unload
+        // the texture the preview sprite above already points at.
+        gameScene.reloadBackgroundBlur(texture)
+
+        // Loading the new background unloaded the old "::background" texture.
+        // The song menu still points at that old texture, so rebind it now,
+        // otherwise it renders white when the player cancels the loading.
+        val songMenu = GlobalManager.getInstance().songMenu
+        if (songMenu != null) {
+            songMenu.replaceBackgroundTexture(texture)
+        }
+        Multiplayer.roomScene?.refreshBackgroundTexture()
+    }
+
+    /**
      * Cancels loading and goes back to the song menu, or to the multiplayer room if in multiplayer.
      */
     fun cancel() {
@@ -174,6 +202,7 @@ class GameLoaderScene(private val gameScene: GameScene, private val beatmapInfo:
 
             // Inform that the player has canceled loading.
             RoomAPI.setPlayerStatus(PlayerStatus.NotReady)
+            Multiplayer.roomScene?.refreshBackgroundTexture()
             Multiplayer.roomScene?.show()
             return
         }
@@ -376,6 +405,35 @@ class GameLoaderScene(private val gameScene: GameScene, private val beatmapInfo:
 
                         +PreferenceCheckbox("showscoreboard").apply {
                             label = StringTable.get(com.osudroid.resources.R.string.opt_show_scoreboard_title)
+                        }
+
+                        +object : FormCheckbox(Config.isBackgroundBlurEnabled()) {
+                            override fun onControlValueChanged() {
+                                super.onControlValueChanged()
+
+                                // Ignore repeated notifications with the value already
+                                // stored in the preferences, apply real changes at once.
+                                if (value == Config.isBackgroundBlurEnabled()) {
+                                    return
+                                }
+
+                                Config.setBackgroundBlur(value)
+                                reloadBackground()
+                            }
+                        }.apply {
+                            label = StringTable.get(ru.nsu.ccfit.zuev.osuplusplus.R.string.droidplus_background_blur_title)
+                        }
+
+                        +object : FormCheckbox(Config.isParallaxEnabled()) {
+                            override fun onControlValueChanged() {
+                                super.onControlValueChanged()
+
+                                if (value != Config.isParallaxEnabled()) {
+                                    gameScene.onReplayParallaxChanged(value)
+                                }
+                            }
+                        }.apply {
+                            label = StringTable.get(ru.nsu.ccfit.zuev.osuplusplus.R.string.droidplus_parallax_title)
                         }
                     }
 

@@ -42,7 +42,8 @@ class ReplayVisualSettingsControl : UICard() {
                 super.onControlValueChanged()
                 return
             }
-            Config.setParallaxEnabled(control.value)
+            // GameScene.onReplayParallaxChanged() stores the value and rebuilds
+            // the background, so the callback is the single entry point.
             onParallaxChanged?.invoke(control.value)
             super.onControlValueChanged()
         }

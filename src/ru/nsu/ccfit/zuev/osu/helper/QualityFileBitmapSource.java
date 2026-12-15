@@ -28,8 +28,15 @@ public class QualityFileBitmapSource extends BaseTextureAtlasSource implements
 
     private int inSampleSize = 1;
 
+    private boolean blur;
+
     public QualityFileBitmapSource(final File pFile) {
         this(pFile, 0, 0);
+    }
+
+    public QualityFileBitmapSource(final File pFile, final boolean blur) {
+        this(pFile, 1);
+        this.blur = blur;
     }
 
     public QualityFileBitmapSource(final InputFactory pFile) {
@@ -91,6 +98,7 @@ public class QualityFileBitmapSource extends BaseTextureAtlasSource implements
         QualityFileBitmapSource source = new QualityFileBitmapSource(this.fileBitmapInput, this.mTexturePositionX,
                 this.mTexturePositionY, this.mWidth, this.mHeight);
         source.inSampleSize = inSampleSize;
+        source.blur = blur;
         return source;
     }
 
@@ -114,6 +122,15 @@ public class QualityFileBitmapSource extends BaseTextureAtlasSource implements
 
     public boolean preload() {
         bitmap = onLoadBitmap(Bitmap.Config.ARGB_8888);
+
+        if (blur && bitmap != null) {
+            Bitmap blurred = Bitmaps.blurBitmap(bitmap);
+            if (blurred != bitmap) {
+                bitmap.recycle();
+                bitmap = blurred;
+            }
+        }
+
         return bitmap != null;
     }
 
@@ -127,7 +144,7 @@ public class QualityFileBitmapSource extends BaseTextureAtlasSource implements
         final BitmapFactory.Options decodeOptions = new BitmapFactory.Options();
         decodeOptions.inPreferredConfig = Config.ARGB_8888;//pBitmapConfig;
         decodeOptions.inSampleSize = inSampleSize;
-        decodeOptions.inMutable = BuildSettings.NO_TEXTURES_MODE;
+        decodeOptions.inMutable = BuildSettings.NO_TEXTURES_MODE || blur;
 
         InputStream in = null;
         try {

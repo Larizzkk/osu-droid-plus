@@ -547,7 +547,8 @@ public class ResourceManager {
             return textures.get("menu-background");
         }
         TextureRegion region;
-        final QualityFileBitmapSource source = new QualityFileBitmapSource(new File(file));
+        final QualityFileBitmapSource source = new QualityFileBitmapSource(
+                new File(file), Config.isBackgroundBlurEnabled());
         if (source.getWidth() == 0 || source.getHeight() == 0 || !source.preload()) {
             loadedBackgroundPath = null;
             textures.put("::background", textures.get("menu-background"));
