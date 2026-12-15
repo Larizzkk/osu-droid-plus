@@ -3,10 +3,17 @@ package ru.nsu.ccfit.zuev.osu.game.cursor.main;
 import com.osudroid.graphics.shader.CursorBlurOverlay;
 import com.reco1l.andengine.component.UIComponent;
 
+import com.reco1l.andengine.Anchor;
+import com.reco1l.andengine.sprite.UISprite;
+
 import org.anddev.andengine.entity.Entity;
 import org.anddev.andengine.entity.particle.emitter.PointParticleEmitter;
 import org.anddev.andengine.entity.scene.Scene;
 import org.anddev.andengine.opengl.texture.region.TextureRegion;
+
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
 
 import ru.nsu.ccfit.zuev.osu.Config;
 import ru.nsu.ccfit.zuev.osu.GlobalManager;
@@ -40,6 +47,26 @@ public class CursorEntity extends UIComponent {
     /** Skin generation the sprite/trail textures were built from. */
     private int skinVersion;
 
+    // osu! "Cursor ripples": a short expanding ring drawn under the cursor on
+    // every press. Kept at scene level so a moving cursor does not drag it.
+    private static final float RIPPLE_DURATION = 0.7f;
+    private static final float RIPPLE_START_SCALE = 0.2f;
+    private static final float RIPPLE_END_SCALE = 1.6f;
+    private static final float RIPPLE_START_ALPHA = 0.7f;
+    private final List<Ripple> ripples = new ArrayList<>();
+
+    /** Cursor size multiplier from the automatic cursor sizing setting. */
+    private final float cursorScale;
+
+    private static final class Ripple {
+        final UISprite sprite;
+        float age;
+
+        Ripple(UISprite sprite) {
+            this.sprite = sprite;
+        }
+    }
+
     /**
      * Throttled settings refresh: Config.get*() hits SharedPreferences, so the
      * trail keys must not be read from update() every frame. Persistent cursors
@@ -51,11 +78,20 @@ public class CursorEntity extends UIComponent {
 
 
     public CursorEntity() {
+        this(1f);
+    }
+
+    /**
+     * @param cursorScale Extra cursor scale, used by the automatic cursor sizing
+     *                    setting (osu! "Automatic cursor sizing").
+     */
+    public CursorEntity(float cursorScale) {
+        this.cursorScale = cursorScale;
         skinVersion = ResourceManager.getInstance().getSkinVersion();
         CursorBlurOverlay.setSkinPath(Config.getSkinPath());
         // The port's CursorSprite anchors itself to the centre and loads the
         // skin texture on its own.
-        cursorSprite = new CursorSprite();
+        cursorSprite = new CursorSprite(cursorScale);
         // New key: the old ghost-trail implementation used "cursorMotionBlur"
         // with a default of OFF, and that stale preference must not silently
         // disable the new directional blur.
@@ -386,9 +422,67 @@ public class CursorEntity extends UIComponent {
 
     public void click() {
         cursorSprite.handleClick();
+        spawnRipple();
+    }
+
+    /** Spawns the osu! cursor ripple at the current cursor position. */
+    private void spawnRipple() {
+        if (!Config.getBoolean("cursorRipple", false)) {
+            return;
+        }
+        if (!(getParent() instanceof Entity)) {
+            return;
+        }
+        TextureRegion texture = ResourceManager.getInstance().getTexture("hitcircleoverlay");
+        if (texture == null) {
+            return;
+        }
+
+        UISprite sprite = new UISprite(texture);
+        // The ripple is a sibling of the cursor in the scene, not a child of the
+        // cursor entity. With a centred anchor the scene's width would be added
+        // to the position, so anchor at the top-left: the origin (scale centre)
+        // still keeps it centred on the cursor.
+        sprite.setAnchor(Anchor.TopLeft);
+        sprite.setOrigin(Anchor.Center);
+        sprite.setPosition(getX(), getY());
+        sprite.setScale(RIPPLE_START_SCALE);
+        sprite.setAlpha(RIPPLE_START_ALPHA);
+        ((Entity) getParent()).attachChild(sprite);
+        ripples.add(new Ripple(sprite));
+    }
+
+    private void updateRipples(float pSecondsElapsed) {
+        if (ripples.isEmpty()) {
+            return;
+        }
+        for (Iterator<Ripple> iterator = ripples.iterator(); iterator.hasNext(); ) {
+            Ripple ripple = iterator.next();
+            ripple.age += pSecondsElapsed;
+            float progress = ripple.age / RIPPLE_DURATION;
+
+            if (progress >= 1f) {
+                ripple.sprite.detachSelf();
+                iterator.remove();
+                continue;
+            }
+
+            ripple.sprite.setScale(RIPPLE_START_SCALE
+                    + (RIPPLE_END_SCALE - RIPPLE_START_SCALE) * progress);
+            ripple.sprite.setAlpha(RIPPLE_START_ALPHA * (1f - progress));
+        }
+    }
+
+    private void clearRipples() {
+        for (Ripple ripple : ripples) {
+            ripple.sprite.detachSelf();
+        }
+        ripples.clear();
     }
 
     public void update(float pSecondsElapsed) {
+        updateRipples(pSecondsElapsed);
+
         // Re-pull the skin textures when the player switches skins.
         int currentSkinVersion = ResourceManager.getInstance().getSkinVersion();
         if (currentSkinVersion != skinVersion) {
@@ -548,7 +642,7 @@ public class CursorEntity extends UIComponent {
         detachChild(cursorSprite);
         cursorSprite.onDetached();
 
-        cursorSprite = new CursorSprite();
+        cursorSprite = new CursorSprite(cursorScale);
         // A skin switch while the overlay owns the cursor must not bring the
         // sharp sprite back for one frame.
         cursorSprite.setVisible(!blurHidesCursor);
@@ -627,6 +721,7 @@ public class CursorEntity extends UIComponent {
             motionBlur.release();
             motionBlur = null;
         }
+        clearRipples();
         cleanupTrail();
     }
 

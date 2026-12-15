@@ -13,7 +13,7 @@ import ru.nsu.ccfit.zuev.osu.game.ISliderListener;
 import ru.nsu.ccfit.zuev.skins.OsuSkin;
 
 public class CursorSprite extends UISprite implements ISliderListener {
-    public final float baseSize = Config.getCursorSize() * 2;
+    public final float baseSize;
     private final float clickAnimationTime = 0.25f;
 
     private final OnModifierFinished rotationModifierFinished = e -> {
@@ -21,14 +21,25 @@ public class CursorSprite extends UISprite implements ISliderListener {
         startRotationModifierLoop();
     };
 
-    private final Consumer<UniversalModifierSequence> clickSequence = sequence ->
-        sequence.scaleTo(baseSize * 1.25f, clickAnimationTime)
+    private Consumer<UniversalModifierSequence> createClickSequence() {
+        return sequence -> sequence.scaleTo(baseSize * 1.25f, clickAnimationTime)
                 .then()
                 .scaleTo(baseSize, clickAnimationTime);
+    }
 
     public CursorSprite() {
+        this(1f);
+    }
+
+    /**
+     * @param scaleMultiplier Extra scale applied to the configured cursor size.
+     *                        The automatic cursor sizing setting passes the
+     *                        beatmap's circle size factor here.
+     */
+    public CursorSprite(float scaleMultiplier) {
         super();
 
+        baseSize = Config.getCursorSize() * 2 * scaleMultiplier;
         setAnchor(Anchor.Center);
         setOrigin(Anchor.Center);
         setScale(baseSize);
@@ -43,7 +54,7 @@ public class CursorSprite extends UISprite implements ISliderListener {
     public void handleClick() {
         clearModifiers(ModifierType.ScaleXY);
         setScale(baseSize);
-        beginModifierSequence(clickSequence);
+        beginModifierSequence(createClickSequence());
     }
 
     public void update(float pSecondsElapsed) {
