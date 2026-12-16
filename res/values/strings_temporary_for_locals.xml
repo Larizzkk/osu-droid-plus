@@ -80,6 +80,18 @@
     <string name="cheats_hd_remover_summary">Removes the Hidden visual effect while keeping the HD mod</string>
     <string name="cheats_fl_remover_title">FL Remover</string>
     <string name="cheats_fl_remover_summary">Removes the Flashlight visual effect while keeping the FL mod</string>
+    <string name="cheats_ar_summary">Overrides the approach rate</string>
+    <string name="cheats_ar_title">AR Changer</string>
+    <string name="cheats_ar_value_summary" formatted="false">Value is AR x 10: 100 = AR 10, 0 = AR 0, 125 = AR 12.5</string>
+    <string name="cheats_ar_value_title">Approach rate value</string>
+    <string name="cheats_od_summary">Overrides the overall difficulty (hit windows)</string>
+    <string name="cheats_od_title">OD Changer</string>
+    <string name="cheats_od_value_summary" formatted="false">Value is OD x 10: 100 = OD 10, 0 = OD 0, 110 = OD 11</string>
+    <string name="cheats_od_value_title">Overall difficulty value</string>
+    <string name="cheats_hp_summary">Overrides the health drain rate</string>
+    <string name="cheats_hp_title">HP Changer</string>
+    <string name="cheats_hp_value_summary" formatted="false">Value is HP x 10: 100 = HP 10, 0 = HP 0, 110 = HP 11</string>
+    <string name="cheats_hp_value_title">Health drain value</string>
     <string name="cheats_single_player_title">Single-player only</string>
     <string name="cheats_single_player_summary">Cheat plays are submitted to a separate cheat PP leaderboard</string>
 

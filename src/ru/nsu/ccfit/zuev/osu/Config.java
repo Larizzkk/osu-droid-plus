@@ -96,7 +96,10 @@ public class Config {
         cheatTimewarpAsCustomSpeed,
         cheatCircleSize,
         cheatHdRemover,
-        cheatFlRemover;
+        cheatFlRemover,
+        cheatAr,
+        cheatOd,
+        cheatHp;
 
     private static int RES_WIDTH,
         RES_HEIGHT,
@@ -110,6 +113,9 @@ public class Config {
         cheatTimewarpRate,
         cheatAimAssistHitbox,
         cheatCircleSizeValue,
+        cheatArValue,
+        cheatOdValue,
+        cheatHpValue,
         backgroundBrightness,
         playfieldSize,
         playfieldHorizontalPosition,
@@ -279,6 +285,12 @@ public class Config {
         cheatCircleSizeValue = prefs.getInt("cheatCircleSizeValue", 40) / 10f;
         cheatHdRemover = prefs.getBoolean("cheatHdRemover", false);
         cheatFlRemover = prefs.getBoolean("cheatFlRemover", false);
+        cheatAr = prefs.getBoolean("cheatAr", false);
+        cheatArValue = prefs.getInt("cheatArValue", 100) / 10f;
+        cheatOd = prefs.getBoolean("cheatOd", false);
+        cheatOdValue = prefs.getInt("cheatOdValue", 100) / 10f;
+        cheatHp = prefs.getBoolean("cheatHp", false);
+        cheatHpValue = prefs.getInt("cheatHpValue", 100) / 10f;
         cheatTimewarpRate = prefs.getInt("cheatTimewarpRate", 100) / 100f;
         displayScoreStatistics = prefs.getBoolean("displayScoreStatistics", false);
         hideReplayMarquee = prefs.getBoolean("hideReplayMarquee", false);
@@ -390,6 +402,30 @@ public class Config {
         return areCheatsAllowed() && cheatFlRemover;
     }
 
+    public static boolean isCheatAr() {
+        return areCheatsAllowed() && cheatAr;
+    }
+
+    public static float getCheatArValue() {
+        return Math.max(0f, Math.min(12.5f, cheatArValue));
+    }
+
+    public static boolean isCheatOd() {
+        return areCheatsAllowed() && cheatOd;
+    }
+
+    public static float getCheatOdValue() {
+        return Math.max(0f, Math.min(11f, cheatOdValue));
+    }
+
+    public static boolean isCheatHp() {
+        return areCheatsAllowed() && cheatHp;
+    }
+
+    public static float getCheatHpValue() {
+        return Math.max(0f, Math.min(11f, cheatHpValue));
+    }
+
     /**
      * Whether the timewarp cheat is applied as the Custom Speed mod instead of a separate
      * multiplier, so it also applies to (and is recorded with) the Custom Speed mod.
@@ -424,7 +460,8 @@ public class Config {
     /** Whether any cheat is toggled on, regardless of the current game mode. */
     public static boolean isAnyCheatEnabled() {
         return cheatAimAssist || cheatTapAssist || cheatTimewarp
-                || cheatCircleSize || cheatHdRemover || cheatFlRemover;
+                || cheatCircleSize || cheatHdRemover || cheatFlRemover
+                || cheatAr || cheatOd || cheatHp;
     }
 
     /** Whether the current play must be submitted to the separate cheat pool. */

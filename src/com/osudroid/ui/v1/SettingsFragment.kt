@@ -827,6 +827,12 @@ class SettingsFragment : SettingsFragment() {
         findPreference<CheckBoxPreference>("cheatHdRemover")?.isEnabled = enabled
         findPreference<CheckBoxPreference>("cheatFlRemover")?.isEnabled = enabled
         findPreference<SeekBarPreference>("cheatTimewarpRate")?.isEnabled = enabled
+        findPreference<CheckBoxPreference>("cheatAr")?.isEnabled = enabled
+        findPreference<SeekBarPreference>("cheatArValue")?.isEnabled = enabled
+        findPreference<CheckBoxPreference>("cheatOd")?.isEnabled = enabled
+        findPreference<SeekBarPreference>("cheatOdValue")?.isEnabled = enabled
+        findPreference<CheckBoxPreference>("cheatHp")?.isEnabled = enabled
+        findPreference<SeekBarPreference>("cheatHpValue")?.isEnabled = enabled
     }
 
 

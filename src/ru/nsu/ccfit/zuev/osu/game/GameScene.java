@@ -1197,6 +1197,14 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
             conversionMods.add(new ModCheatCircleSize(cheatCircleSize));
         }
 
+        Float cheatAr = Config.isCheatAr() ? Config.getCheatArValue() : null;
+        Float cheatOd = Config.isCheatOd() ? Config.getCheatOdValue() : null;
+        Float cheatHp = Config.isCheatHp() ? Config.getCheatHpValue() : null;
+
+        if (cheatAr != null || cheatOd != null || cheatHp != null) {
+            conversionMods.add(new ModDifficultyAdjust(null, cheatAr, cheatOd, cheatHp));
+        }
+
         // Convert with the cheat mod, but keep the playable beatmap's mod list clean so the
         // cheat never reaches scoring, PP or the saved replay.
         var converted = parsedBeatmap.convert(GameMode.Droid, conversionMods, null);
@@ -1503,6 +1511,9 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
             if (Config.isCheatCircleSize()) active.append("CS ").append(Config.getCheatCircleSize()).append(" ");
             if (Config.isCheatHdRemover()) active.append("HD Remover ");
             if (Config.isCheatFlRemover()) active.append("FL Remover ");
+            if (Config.isCheatAr()) active.append("AR ").append(Config.getCheatArValue()).append(" ");
+            if (Config.isCheatOd()) active.append("OD ").append(Config.getCheatOdValue()).append(" ");
+            if (Config.isCheatHp()) active.append("HP ").append(Config.getCheatHpValue()).append(" ");
 
             ToastLogger.showText("Cheats: " + active.toString().trim(), false);
         }

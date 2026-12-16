@@ -87,6 +87,60 @@
             app:min="50"
             app:showSeekBarValue="true" />
 
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:key="cheatAr"
+            android:summary="@string/cheats_ar_summary"
+            android:title="@string/cheats_ar_title"
+            app:layout="@layout/settings_preference_checkbox" />
+
+        <com.osudroid.ui.EditableSeekBarPreference
+            android:defaultValue="100"
+            android:dependency="cheatAr"
+            android:key="cheatArValue"
+            android:max="125"
+            android:summary="@string/cheats_ar_value_summary"
+            android:title="@string/cheats_ar_value_title"
+            app:layout="@layout/settings_preference_seekbar"
+            app:min="0"
+            app:showSeekBarValue="true" />
+
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:key="cheatOd"
+            android:summary="@string/cheats_od_summary"
+            android:title="@string/cheats_od_title"
+            app:layout="@layout/settings_preference_checkbox" />
+
+        <com.osudroid.ui.EditableSeekBarPreference
+            android:defaultValue="100"
+            android:dependency="cheatOd"
+            android:key="cheatOdValue"
+            android:max="110"
+            android:summary="@string/cheats_od_value_summary"
+            android:title="@string/cheats_od_value_title"
+            app:layout="@layout/settings_preference_seekbar"
+            app:min="0"
+            app:showSeekBarValue="true" />
+
+        <CheckBoxPreference
+            android:defaultValue="false"
+            android:key="cheatHp"
+            android:summary="@string/cheats_hp_summary"
+            android:title="@string/cheats_hp_title"
+            app:layout="@layout/settings_preference_checkbox" />
+
+        <com.osudroid.ui.EditableSeekBarPreference
+            android:defaultValue="100"
+            android:dependency="cheatHp"
+            android:key="cheatHpValue"
+            android:max="110"
+            android:summary="@string/cheats_hp_value_summary"
+            android:title="@string/cheats_hp_value_title"
+            app:layout="@layout/settings_preference_seekbar"
+            app:min="0"
+            app:showSeekBarValue="true" />
+
     </PreferenceCategory>
 
     <PreferenceCategory android:title="@string/cheats_category_info">
