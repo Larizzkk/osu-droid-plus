@@ -1202,7 +1202,25 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
         Float cheatHp = Config.isCheatHp() ? Config.getCheatHpValue() : null;
 
         if (cheatAr != null || cheatOd != null || cheatHp != null) {
-            conversionMods.add(new ModDifficultyAdjust(null, cheatAr, cheatOd, cheatHp));
+            ModDifficultyAdjust existing = null;
+            for (Mod m : conversionMods) {
+                if (m instanceof ModDifficultyAdjust) {
+                    existing = (ModDifficultyAdjust) m;
+                    break;
+                }
+            }
+
+            if (existing != null) {
+                conversionMods.remove(existing);
+                conversionMods.add(new ModDifficultyAdjust(
+                    existing.getCs(),
+                    cheatAr != null ? cheatAr : existing.getAr(),
+                    cheatOd != null ? cheatOd : existing.getOd(),
+                    cheatHp != null ? cheatHp : existing.getHp()
+                ));
+            } else {
+                conversionMods.add(new ModDifficultyAdjust(null, cheatAr, cheatOd, cheatHp));
+            }
         }
 
         // Convert with the cheat mod, but keep the playable beatmap's mod list clean so the
