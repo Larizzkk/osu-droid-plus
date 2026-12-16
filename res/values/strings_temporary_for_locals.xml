@@ -160,5 +160,8 @@
     <string name="opt_cursor_ripple_title">Cursor ripples</string>
     <string name="opt_cursor_ripple_summary">Draw a short expanding ring around the cursor on every press, like osu!</string>
 
+    <string name="opt_cursor_squash_stretch_title">Bouncy cursor</string>
+    <string name="opt_cursor_squash_stretch_summary">Stretch and squash the cursor like a ball when it moves, speeds up or slows down</string>
+
 
 </resources>

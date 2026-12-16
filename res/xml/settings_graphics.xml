@@ -86,6 +86,13 @@
             app:layout="@layout/settings_preference_checkbox" />
 
         <CheckBoxPreference
+            android:defaultValue="true"
+            android:key="cursorSquashStretch"
+            android:summary="@string/opt_cursor_squash_stretch_summary"
+            android:title="@string/opt_cursor_squash_stretch_title"
+            app:layout="@layout/settings_preference_checkbox" />
+
+        <CheckBoxPreference
             android:defaultValue="false"
             android:key="particles"
             android:summary="@string/opt_particles_summary"

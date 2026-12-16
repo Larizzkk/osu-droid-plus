@@ -9,6 +9,7 @@ import com.reco1l.andengine.sprite.UISprite;
 import org.anddev.andengine.entity.Entity;
 import org.anddev.andengine.entity.particle.emitter.PointParticleEmitter;
 import org.anddev.andengine.entity.scene.Scene;
+import org.anddev.andengine.engine.camera.Camera;
 import org.anddev.andengine.opengl.texture.region.TextureRegion;
 
 import java.util.ArrayList;
@@ -57,6 +58,22 @@ public class CursorEntity extends UIComponent {
 
     /** Cursor size multiplier from the automatic cursor sizing setting. */
     private final float cursorScale;
+
+    /** Transform wrapper used for the squash-and-stretch cursor deformation. */
+    private static final class DeformContainer extends UIComponent {
+    }
+
+    private final DeformContainer deformRoot = new DeformContainer();
+    private boolean squashStretchEnabled = true;
+    private boolean hasLastCursorPos;
+    private float lastCursorX;
+    private float lastCursorY;
+    private boolean hasMotionVelocity;
+    private float motionVelocityX;
+    private float motionVelocityY;
+    private float currentStretch;
+    private float deformAngle;
+    private boolean hasDeformAngle;
 
     private static final class Ripple {
         final UISprite sprite;
@@ -109,7 +126,9 @@ public class CursorEntity extends UIComponent {
         // The blur tracker is a child of the cursor and is attached after the
         // sprite, so its draw callback runs with the final cursor position. It
         // draws nothing in this GLES1 context; the shader overlay does the work.
-        attachChild(cursorSprite);
+        squashStretchEnabled = Config.getBoolean("cursorSquashStretch", true);
+        deformRoot.attachChild(cursorSprite);
+        attachChild(deformRoot);
         ensureMotionBlur();
         if (motionBlur != null && !motionBlur.hasParent()) {
             attachChild(motionBlur);
@@ -473,6 +492,107 @@ public class CursorEntity extends UIComponent {
         }
     }
 
+    /** Resets the squash-and-stretch state (cursor hidden, disabled or jumped). */
+    private void resetDeformation() {
+        hasLastCursorPos = false;
+        hasMotionVelocity = false;
+        motionVelocityX = 0f;
+        motionVelocityY = 0f;
+        currentStretch = 0f;
+        deformAngle = 0f;
+        hasDeformAngle = false;
+        if (deformRoot != null) {
+            deformRoot.setScale(1f);
+            deformRoot.setRotation(0f);
+        }
+    }
+
+    /**
+     * Deforms the cursor like a bouncy ball: it stretches along the motion
+     * direction when moving or speeding up, and squashes along it when slowing
+     * down. The deformation uses the wrapper so the sprite's click scale
+     * animation and skin rotation still work normally.
+     */
+    private void updateCursorDeformation(float dt) {
+        if (!squashStretchEnabled || dt <= 0f || dt > 0.5f) {
+            resetDeformation();
+            return;
+        }
+
+        final float x = getX();
+        final float y = getY();
+        if (!hasLastCursorPos) {
+            lastCursorX = x;
+            lastCursorY = y;
+            hasLastCursorPos = true;
+            return;
+        }
+
+        final float dx = x - lastCursorX;
+        final float dy = y - lastCursorY;
+        lastCursorX = x;
+        lastCursorY = y;
+
+        final Camera camera = GlobalManager.getInstance().getCamera();
+        final float reference = camera != null && camera.getWidth() > 0f ? camera.getWidth() : 1280f;
+
+        final float vx = dx / dt;
+        final float vy = dy / dt;
+        final float speed = (float) Math.sqrt(vx * vx + vy * vy);
+        if (!Float.isFinite(speed) || speed > reference * 40f) {
+            resetDeformation();
+            hasLastCursorPos = true;
+            lastCursorX = x;
+            lastCursorY = y;
+            return;
+        }
+
+        final float normSpeed = speed / reference;
+        float targetStretch = Math.min(1f, Math.max(0f, (normSpeed - 0.12f) / 3.2f)) * 0.34f;
+
+        if (hasMotionVelocity && speed > 1f) {
+            final float ax = (vx - motionVelocityX) / dt;
+            final float ay = (vy - motionVelocityY) / dt;
+            final float along = (ax * vx + ay * vy) / speed;
+            final float normalizedAcceleration = along / (reference * 12f);
+            if (normalizedAcceleration >= 0f) {
+                targetStretch += Math.min(1f, normalizedAcceleration) * 0.14f;
+            } else {
+                targetStretch -= Math.min(1f, -normalizedAcceleration) * 0.24f;
+            }
+        }
+
+        if (speed > 1f) {
+            final float angle = (float) Math.atan2(vy, vx);
+            if (!hasDeformAngle) {
+                deformAngle = angle;
+                hasDeformAngle = true;
+            } else {
+                float delta = angle - deformAngle;
+                while (delta > Math.PI) delta -= (float) (Math.PI * 2.0);
+                while (delta < -Math.PI) delta += (float) (Math.PI * 2.0);
+                deformAngle += delta * (1f - (float) Math.exp(-dt * 24f));
+            }
+            motionVelocityX = vx;
+            motionVelocityY = vy;
+            hasMotionVelocity = true;
+        } else {
+            hasMotionVelocity = false;
+        }
+
+        targetStretch = Math.max(-0.26f, Math.min(0.38f, targetStretch));
+        currentStretch += (targetStretch - currentStretch) * (1f - (float) Math.exp(-dt * 22f));
+
+        if (Math.abs(currentStretch) < 0.001f) {
+            currentStretch = 0f;
+            deformRoot.setScale(1f);
+        } else {
+            deformRoot.setRotation((float) Math.toDegrees(deformAngle));
+            deformRoot.setScaleX(1f + currentStretch);
+            deformRoot.setScaleY(1f - currentStretch * 0.55f);
+        }
+    }
+
     private void clearRipples() {
         for (Ripple ripple : ripples) {
             ripple.sprite.detachSelf();
@@ -482,6 +602,12 @@ public class CursorEntity extends UIComponent {
 
     public void update(float pSecondsElapsed) {
         updateRipples(pSecondsElapsed);
+
+        if (isShowing) {
+            updateCursorDeformation(pSecondsElapsed);
+        } else if (hasLastCursorPos || currentStretch != 0f) {
+            resetDeformation();
+        }
 
         // Re-pull the skin textures when the player switches skins.
         int currentSkinVersion = ResourceManager.getInstance().getSkinVersion();
@@ -499,6 +625,10 @@ public class CursorEntity extends UIComponent {
             refreshTrailEnabled();
             updateTrailLength();
             trailDelayEnabled = Config.getBoolean("trailDelayEnabled", true);
+            squashStretchEnabled = Config.getBoolean("cursorSquashStretch", true);
+            if (!squashStretchEnabled) {
+                resetDeformation();
+            }
             ensureMotionBlur();
             if (motionBlur != null) {
                 motionBlur.reloadSettings();
@@ -639,14 +769,14 @@ public class CursorEntity extends UIComponent {
         boolean visible = isVisible();
         float scale = cursorSprite.getScaleX();
 
-        detachChild(cursorSprite);
+        deformRoot.detachChild(cursorSprite);
         cursorSprite.onDetached();
 
         cursorSprite = new CursorSprite(cursorScale);
         // A skin switch while the overlay owns the cursor must not bring the
         // sharp sprite back for one frame.
         cursorSprite.setVisible(!blurHidesCursor);
-        attachChild(cursorSprite);
+        deformRoot.attachChild(cursorSprite);
 
         // Keep the tracker after the new sprite so it samples the cursor at the
         // same point in the draw pass that renders the visible cursor.
