@@ -68,7 +68,6 @@ class ModTargetPractice : Mod(), IModApplicableToBeatmap, IModApplicableToDiffic
     override val isLazerMod = true
     override val description = "Practice keeping up with the beat of the song."
     override val type = ModType.Conversion
-    override val isRanked = false
     override val isValidForMultiplayer = false
     override val isValidForMultiplayerAsFreeMod = false
 

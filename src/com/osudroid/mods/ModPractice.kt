@@ -53,7 +53,6 @@ class ModPractice : Mod(), IModApplicableToBeatmap {
     override val acronym = "PR"
     override val description = "Practice any section of a beatmap."
     override val type = ModType.Conversion
-    override val isRanked = false
     override val requiresConfiguration = true
     override val isValidForMultiplayer = false
     override val isValidForMultiplayerAsFreeMod = false

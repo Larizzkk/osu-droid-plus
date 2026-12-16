@@ -42,7 +42,6 @@ class ModBarrelRoll : Mod() {
     override val isLazerMod = true
     override val description = "The whole playfield is on a wheel!"
     override val type = ModType.Fun
-    override val isRanked = false
     override val iconTextureNameSuffix = "barrelroll"
 
     /**

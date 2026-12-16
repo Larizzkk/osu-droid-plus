@@ -51,7 +51,6 @@ class ModAdaptiveSpeed : Mod(), IModApplicableToTrackRate, IModApplicableToBeatm
     override val isLazerMod = true
     override val description = "Let track speed adapt to you."
     override val type = ModType.Fun
-    override val isRanked = false
     override val isValidForMultiplayer = false
     override val isValidForMultiplayerAsFreeMod = false
     override val iconTextureNameSuffix = "adaptivespeed"

@@ -18,7 +18,6 @@ class ModCheatCircleSize(private val circleSize: Float) : Mod(), IModApplicableT
     override val acronym = "CCS"
     override val description = "Forces the circle size for gameplay only."
     override val type = ModType.System
-    override val isRanked = false
     override val isUserPlayable = false
     override val isValidForMultiplayer = false
     override val isValidForMultiplayerAsFreeMod = false

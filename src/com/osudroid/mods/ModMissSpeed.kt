@@ -14,7 +14,6 @@ class ModMissSpeed : Mod(), IModApplicableToTrackRate {
     override val acronym = "MS"
     override val description = "Missing makes the track faster, hitting recovers the speed."
     override val type = ModType.Fun
-    override val isRanked = false
     override val isValidForMultiplayer = false
     override val isValidForMultiplayerAsFreeMod = false
     override val hasIconTexture = false

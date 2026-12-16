@@ -66,6 +66,11 @@ class ScoreMultiplierCalculator @JvmOverloads constructor(difficulty: BeatmapDif
         single<ModApproachDifferent>(0.7)
         single<ModGravity>(1.06)
         single<ModSynesthesia>(0.99)
+        single<ModAdaptiveSpeed>(1.0)
+        single<ModBarrelRoll>(1.0)
+        single<ModMissSpeed>(1.0)
+        single<ModPractice>(1.0)
+        single<ModTargetPractice>(1.0)
 
         // endregion
     }
