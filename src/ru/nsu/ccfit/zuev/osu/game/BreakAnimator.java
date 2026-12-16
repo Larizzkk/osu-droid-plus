@@ -1,69 +1,31 @@
 package ru.nsu.ccfit.zuev.osu.game;
 
-import com.osudroid.ui.v2.SpriteFont;
-import com.osudroid.ui.v2.hud.GameplayHUD;
-import com.reco1l.andengine.sprite.UISprite;
-import com.reco1l.andengine.Anchor;
 import com.osudroid.multiplayer.Multiplayer;
-import org.anddev.andengine.entity.modifier.*;
+import com.osudroid.ui.v2.game.BreakOverlayView;
+import com.osudroid.ui.v2.hud.GameplayHUD;
 import org.anddev.andengine.entity.primitive.Rectangle;
 import org.anddev.andengine.entity.scene.Scene;
-import org.anddev.andengine.entity.sprite.Sprite;
-import org.anddev.andengine.opengl.texture.region.TextureRegion;
 
 import ru.nsu.ccfit.zuev.osu.Config;
 import ru.nsu.ccfit.zuev.osu.ResourceManager;
-import ru.nsu.ccfit.zuev.osu.Utils;
 import ru.nsu.ccfit.zuev.osu.scoring.StatisticV2;
-import ru.nsu.ccfit.zuev.skins.OsuSkin;
 
 public class BreakAnimator extends GameObject {
-    private final Scene scene;
-    private final StatisticV2 stat;
-    private final Sprite[] arrows = new Sprite[4];
     private Rectangle dimRectangle;
-    private final GameplayHUD hud;
+    private final BreakOverlayView overlay;
+    private final StatisticV2 stat;
     private float length;
     private float time;
-    private UISprite passfail;
     private String ending;
-    private UISprite mark = null;
     private boolean isbreak = false;
     private boolean over = false;
+    private boolean sectionSoundPlayed = false;
     private float dimBrightness = Config.getBackgroundBrightness();
-
-    // Countdown timer rendered with skin score digits (SpriteFont), not painter/canvas.
-    private SpriteFont countdownText;
-    private float initialTime = 0;
 
     public BreakAnimator(final Scene scene, final StatisticV2 stat, GameplayHUD hud) {
         length = 0;
-        this.scene = scene;
         this.stat = stat;
-        this.hud = hud;
-
-        for (int i = 0; i < 4; i++) {
-            arrows[i] = new Sprite(0, 0, ResourceManager.getInstance()
-                    .getTexture("play-warningarrow").deepCopy());
-            arrows[i]
-                    .registerEntityModifier(new LoopEntityModifier(
-                            new SequenceEntityModifier(
-                                    new FadeInModifier(0.05f),
-                                    new DelayModifier(0.1f),
-                                    new FadeOutModifier(0.1f))));
-            if (i > 1) {
-                arrows[i].setFlippedHorizontal(true);
-            }
-        }
-        arrows[0].setPosition(Utils.toRes(64), Utils.toRes(72));
-        arrows[1].setPosition(Utils.toRes(64), Config.getRES_HEIGHT()
-                - arrows[1].getHeight());
-        arrows[2].setPosition(Config.getRES_WIDTH() - arrows[1].getWidth()
-                - Utils.toRes(64), Utils.toRes(72));
-        arrows[3].setPosition(Config.getRES_WIDTH() - arrows[1].getWidth()
-                        - Utils.toRes(64),
-                Config.getRES_HEIGHT() - arrows[1].getHeight());
-
+        this.overlay = new BreakOverlayView(hud);
     }
 
     public void setDimRectangle(Rectangle dimRectangle) {
@@ -89,27 +51,8 @@ public class BreakAnimator extends GameObject {
         over = false;
         length = 0;
         time = 0;
-        initialTime = 0;
-
-        if (countdownText != null) {
-            countdownText.detachSelf();
-            countdownText = null;
-        }
-
-        if (mark != null) {
-            mark.detachSelf();
-            mark = null;
-        }
-
-        if (passfail != null) {
-            passfail.detachSelf();
-            passfail = null;
-        }
-
-        for (final Sprite sp : arrows) {
-            sp.detachSelf();
-        }
-
+        sectionSoundPlayed = false;
+        overlay.resetState();
         resumeBgFade();
     }
 
@@ -124,51 +67,11 @@ public class BreakAnimator extends GameObject {
         isbreak = true;
         over = false;
         this.length = length;
-        this.initialTime = initialTime;
         time = initialTime;
+        sectionSoundPlayed = false;
         ending = stat.getHp() > 0.5f ? "pass" : "fail";
 
-        passfail = new UISprite();
-        passfail.setOrigin(Anchor.Center);
-        passfail.setPosition(Config.getRES_WIDTH() / 2f, Config.getRES_HEIGHT() / 2f);
-        passfail.setTextureRegion(ResourceManager.getInstance().getTexture("section-" + ending));
-
-        hud.attachChild(passfail, 0);
-        passfail.setVisible(false);
-
-        for (int i = 0; i < 4; i++) {
-            // If we are seeking into a break that is already within 1 second of ending,
-            // the warning arrows should be visible immediately.
-            boolean arrowsVisible = length - initialTime <= 1;
-            arrows[i].setVisible(arrowsVisible);
-            arrows[i].setIgnoreUpdate(!arrowsVisible);
-            scene.attachChild(arrows[i], 0);
-        }
-
-        final TextureRegion zeroRect = ResourceManager.getInstance()
-                .getTextureWithPrefix(OsuSkin.get().getScorePrefix(), "0");
-
-        // Countdown timer rendered with skin score digits (SpriteFont).
-        if (Config.getBoolean("showBreakCountdown", false)) {
-            countdownText = new SpriteFont(OsuSkin.get().getScorePrefix());
-            countdownText.setSpacing(-OsuSkin.get().getScoreOverlap());
-            countdownText.setText(String.format(java.util.Locale.US, "%.0f", length - initialTime));
-
-            // Fixed on-screen height (~70 osupixels). Scaling from the raw texture height
-            // alone gives 0.02-0.05, i.e. a couple of pixels tall.
-            float digitScale = Utils.toRes(70f) / Math.max(1f, zeroRect.getHeight());
-            countdownText.setTextureScale(digitScale);
-            countdownText.setAlpha(0.95f);
-
-            countdownText.setOrigin(Anchor.Center);
-            countdownText.setPosition(Config.getRES_WIDTH() / 2f, Config.getRES_HEIGHT() / 2f - Utils.toRes(100));
-            hud.attachChild(countdownText, 0);
-        }
-
-        mark = new UISprite(getRankingTexture());
-        mark.setPosition(Config.getRES_WIDTH() - zeroRect.getWidth() * 11, 5);
-        mark.setScale(1.2f);
-        hud.attachChild(mark, 0);
+        overlay.start(length, initialTime, stat.getAccuracy() * 100.0, stat.getMark());
 
         // Apply the background brightness that matches the current position within the break.
         // The update() loop only uses crossing-event checks to set this, so we must prime it
@@ -196,10 +99,6 @@ public class BreakAnimator extends GameObject {
         }
     }
 
-    private TextureRegion getRankingTexture() {
-        return ResourceManager.getInstance().getTexture("ranking-" + stat.getMark() + "-small");
-    }
-
     @Override
     public void update(final float dt) {
         if (length == 0 || time >= length) {
@@ -207,24 +106,17 @@ public class BreakAnimator extends GameObject {
         }
         time += dt;
 
-        if (length > 3 && time > (length - 1) / 2
-                && time - dt < (length - 1) / 2) {
-            passfail.setVisible(true);
-            passfail.registerEntityModifier(new SequenceEntityModifier(
-                    new DelayModifier(0.25f), new FadeOutModifier(0.025f),
-                    new DelayModifier(0.025f), new FadeInModifier(0.025f),
-                    new DelayModifier(0.6725f), new FadeOutModifier(0.3f)));
+        overlay.update(dt, stat.getAccuracy() * 100.0, stat.getMark());
 
+        // The old pass/fail card was replaced by the osu! break overlay, but the
+        // section sound is kept on the same cue.
+        if (length > 3 && !sectionSoundPlayed && time > (length - 1) / 2) {
+            sectionSoundPlayed = true;
             var sound = ResourceManager.getInstance().getCustomSound("section" + ending, 1);
             if (sound != null)
                 sound.play();
         }
         if (length - time <= 1 && length - time + dt > 1) {
-            for (final Sprite sp : arrows) {
-                sp.setVisible(true);
-                sp.setIgnoreUpdate(false);
-            }
-
             if (Multiplayer.isMultiplayer) {
                 Multiplayer.roomScene.getChat().hide();
             }
@@ -238,28 +130,11 @@ public class BreakAnimator extends GameObject {
                 setBgFade(1);
         }
 
-        mark.setTextureRegion(getRankingTexture());
-
-        if (countdownText != null) {
-            countdownText.setText(String.format(java.util.Locale.US, "%.0f", Math.max(0, length - time)));
-        }
-
         if (time >= length) {
             isbreak = false;
             over = true;
+            overlay.hide();
             resumeBgFade();
-            if (mark != null) {
-                mark.detachSelf();
-            }
-            for (final Sprite sp : arrows) {
-                sp.detachSelf();
-            }
-            passfail.detachSelf();
-
-            if (countdownText != null) {
-                countdownText.detachSelf();
-                countdownText = null;
-            }
         }
     }
 
