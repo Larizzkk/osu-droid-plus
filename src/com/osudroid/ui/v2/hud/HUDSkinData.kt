@@ -6,6 +6,7 @@ import com.osudroid.ui.v2.hud.elements.HUDBackButton
 import com.osudroid.ui.v2.hud.elements.HUDBarHitErrorMeter
 import com.osudroid.ui.v2.hud.elements.HUDComboCounter
 import com.osudroid.ui.v2.hud.elements.HUDHealthBar
+import com.osudroid.ui.v2.hud.elements.HUDPPCounter
 import com.osudroid.ui.v2.hud.elements.HUDPieSongProgress
 import com.osudroid.ui.v2.hud.elements.HUDScoreCounter
 import com.osudroid.ui.v2.hud.elements.HUDUnstableRateCounter
@@ -20,6 +21,11 @@ data class HUDSkinData(val elements: List<HUDElementSkinData>) {
 
 
     fun hasElement(type: Class<out HUDElement>) = elements.any { it.type.java == type }
+
+    /** Whether any HUD element displays live PP (vanilla PP counter or a tosu HUD). */
+    fun hasPpElement(): Boolean = elements.any {
+        it.type == HUDPPCounter::class || it.type.java.name.startsWith("com.osudroid.ui.v2.hud.elements.HUDTosu")
+    }
 
 
     companion object {

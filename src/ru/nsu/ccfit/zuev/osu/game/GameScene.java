@@ -812,7 +812,7 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
 
         boolean needsStrainGraph = OsuSkin.get().getHUDSkinData().hasElement(HUDStrainGraph.class);
 
-        if (isHUDEditorMode || needsStrainGraph || OsuSkin.get().getHUDSkinData().hasElement(HUDPPCounter.class)) {
+        if (isHUDEditorMode || needsStrainGraph || OsuSkin.get().getHUDSkinData().hasPpElement()) {
             final var finalParsedBeatmap = parsedBeatmap;
 
             // Calculate timed difficulty attributes
@@ -4846,7 +4846,7 @@ public class GameScene implements GameObjectListener, IOnSceneTouchListener {
     }
 
     private void updatePPValue(int objectId) {
-        if (Config.isHideInGameUI() || !isHUDEditorMode && !OsuSkin.get().getHUDSkinData().hasElement(HUDPPCounter.class)) {
+        if (Config.isHideInGameUI() || !isHUDEditorMode && !OsuSkin.get().getHUDSkinData().hasPpElement()) {
             return;
         }
 
