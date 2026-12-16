@@ -5,6 +5,7 @@ import com.osudroid.beatmaps.HitWindow
 import com.osudroid.beatmaps.PreciseDroidHitWindow
 import com.osudroid.difficulty.attributes.DroidDifficultyAttributes
 import com.osudroid.difficulty.attributes.DroidPerformanceAttributes
+import com.osudroid.difficulty.ServerPP
 import com.osudroid.difficulty.skills.DroidFlashlight
 import com.osudroid.difficulty.skills.HarmonicSkill
 import com.osudroid.difficulty.skills.VariableLengthStrainSkill
@@ -117,9 +118,32 @@ class DroidPerformanceCalculator(
         it.flashlight = calculateFlashlightValue()
         it.reading = calculateReadingValue()
 
-        val cognitionValue = DroidDifficultyCalculator.sumCognitionDifficulty(it.reading, it.flashlight)
-
-        it.total = DifficultyCalculationUtils.norm(NORM_EXPONENT, it.aim, it.tap, it.accuracy, cognitionValue) * multiplier
+        // Server PP formula: skillset soft caps + score envelope + score multiplier.
+        // Reading is not a separate server component; cognition uses flashlight only.
+        it.total = if (this.attributes.mods.any { m -> m is ModAutopilot }) {
+            ServerPP.finalizeAPPP(
+                it.tap,
+                it.accuracy,
+                it.flashlight,
+                countMiss,
+                this.attributes.mods,
+                accuracy * 100.0,
+                this.attributes.mapDurationSeconds,
+                this.attributes.starRating
+            )
+        } else {
+            ServerPP.finalizeDPP(
+                it.aim,
+                it.tap,
+                it.accuracy,
+                it.flashlight,
+                countMiss,
+                this.attributes.mods,
+                accuracy * 100.0,
+                this.attributes.mapDurationSeconds,
+                this.attributes.starRating
+            )
+        }
     }
 
     override fun processParameters(parameters: DroidPerformanceCalculationParameters?) = parameters?.let {

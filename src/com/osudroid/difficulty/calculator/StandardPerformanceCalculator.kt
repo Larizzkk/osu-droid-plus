@@ -5,6 +5,7 @@ import com.osudroid.beatmaps.hitobjects.HitObject
 import com.osudroid.beatmaps.sections.BeatmapDifficulty
 import com.osudroid.difficulty.attributes.StandardDifficultyAttributes
 import com.osudroid.difficulty.attributes.StandardPerformanceAttributes
+import com.osudroid.difficulty.ServerPP
 import com.osudroid.difficulty.skills.HarmonicSkill
 import com.osudroid.difficulty.skills.StandardFlashlight
 import com.osudroid.difficulty.skills.VariableLengthStrainSkill
@@ -90,9 +91,48 @@ class StandardPerformanceCalculator(
         it.flashlight = calculateFlashlightValue()
         it.reading = calculateReadingValue()
 
-        val cognitionValue = StandardDifficultyCalculator.sumCognitionDifficulty(it.reading, it.flashlight)
+        val rawTotal = DifficultyCalculationUtils.norm(
+            NORM_EXPONENT,
+            it.aim,
+            it.speed,
+            it.accuracy,
+            StandardDifficultyCalculator.sumCognitionDifficulty(it.reading, it.flashlight)
+        ) * multiplier
 
-        it.total = DifficultyCalculationUtils.norm(NORM_EXPONENT, it.aim, it.speed, it.accuracy, cognitionValue) * multiplier
+        // Server PP formula: RX keeps its AR bonus and has no extra multiplier;
+        // AP ignores aim; normal plays use DPP plus the score multiplier.
+        it.total = when {
+            this.attributes.mods.any { m -> m is ModRelax } -> ServerPP.calculateRXPP(
+                rawTotal,
+                approachRate,
+                this.attributes.hitCircleCount + this.attributes.sliderCount + this.attributes.spinnerCount,
+                it.aim,
+                it.speed,
+                it.accuracy,
+                it.flashlight
+            )
+            this.attributes.mods.any { m -> m is ModAutopilot } -> ServerPP.finalizeAPPP(
+                it.speed,
+                it.accuracy,
+                it.flashlight,
+                countMiss,
+                this.attributes.mods,
+                accuracy * 100.0,
+                this.attributes.mapDurationSeconds,
+                this.attributes.starRating
+            )
+            else -> ServerPP.finalizeDPP(
+                it.aim,
+                it.speed,
+                it.accuracy,
+                it.flashlight,
+                countMiss,
+                this.attributes.mods,
+                accuracy * 100.0,
+                this.attributes.mapDurationSeconds,
+                this.attributes.starRating
+            )
+        }
     }
 
     private fun calculateAimValue(): Double {

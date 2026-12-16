@@ -35,6 +35,12 @@ abstract class DifficultyAttributes {
     var maxCombo = 0
 
     /**
+     * Unmodded beatmap duration in seconds (last object end - first object start).
+     */
+    @JvmField
+    var mapDurationSeconds = 0.0
+
+    /**
      * The difficulty corresponding to the aim skill.
      */
     @JvmField

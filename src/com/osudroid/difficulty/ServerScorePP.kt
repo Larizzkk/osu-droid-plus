@@ -13,7 +13,6 @@ import com.osudroid.mods.ModRelax
 import com.osudroid.utils.ModHashMap
 import ru.nsu.ccfit.zuev.osu.scoring.StatisticV2
 import kotlin.math.min
-import kotlin.math.pow
 
 /**
  * Mirrors the server's per-mode PP systems for the result screen.
@@ -23,20 +22,19 @@ import kotlin.math.pow
  * local DPP calculation, even when the submitted score was RX/AP and the server
  * ranked a different value.
  *
- * Only RX/AP are handled here; normal play keeps the client's existing DPP
- * calculation. RX and AP formulas follow the server implementation:
+ * RX and AP result-screen values follow the server implementation:
  * - RX: standard PP with the server's OD-4/PR/RE adjustment (DA overrides the
- *   stats it sets), multiplied by the AR bonus; no 10000 PP limit.
- * - AP: speed/accuracy/flashlight only, normalized with exponent 1.1 and
- *   multiplied by 1.12; no envelope.
+ *   stats it sets), skillset caps and AR bonus; no extra multiplier.
+ * - AP: speed/accuracy/flashlight, skillset caps and score envelope, times the
+ *   server score multiplier.
  */
 object ServerScorePP {
 
     // The server only passes these mods to rosu. Client-only mods (2B, SV2,
-    // PR/RE and automation mods) must not influence the displayed RX/AP PP.
+    // PR/RE and other conversion mods) must not influence the displayed RX/AP PP.
     private val STANDARD_MOD_ACRONYMS = setOf(
         "NF", "EZ", "HD", "HR", "SD", "DT", "NC", "HT",
-        "FL", "SO", "PF", "WD", "WU", "DA", "CS"
+        "FL", "SO", "PF", "WD", "WU", "DA", "CS", "RX", "AP", "AU"
     )
 
     class Result(
@@ -60,9 +58,9 @@ object ServerScorePP {
             return Result("rxpp", 0.0, 0.0, 0.0)
         }
 
-        // RX/AP are applied by the server's own formula, not by rosu's Relax
-        // or Autopilot handling. PR/RE are droid-only and are not passed to
-        // rosu either; their stat changes are applied explicitly below.
+        // PR/RE are droid-only and are not passed to rosu; their stat changes are
+        // applied explicitly below. RX is forwarded to the standard calculator,
+        // matching the server's rosu mod list.
         val standardMods = ModHashMap(mods.values.filter { it.acronym in STANDARD_MOD_ACRONYMS })
         val playableBeatmap = beatmap.createStandardPlayableBeatmap(standardMods.values)
         val attributes = BeatmapDifficultyCalculator.calculateStandardDifficulty(beatmap, playableBeatmap)
@@ -98,17 +96,17 @@ object ServerScorePP {
             }
             attributes.approachRate = ar
 
-            val arAfterMods = rateAdjustedApproachRate(ar, attributes.clockRate)
-            val objects = beatmap.hitObjects.objects.size
             val performance = BeatmapDifficultyCalculator.calculateStandardPerformance(
                 playableBeatmap, attributes, stat
             )
             val maxPerformance = BeatmapDifficultyCalculator.calculateStandardPerformance(attributes)
 
+            // StandardPerformanceCalculator now applies the server RX caps,
+            // AR bonus and score envelope internally.
             return Result(
                 "rxpp",
-                calculateRXPP(performance.total, arAfterMods, objects),
-                calculateRXPP(maxPerformance.total, arAfterMods, objects),
+                performance.total,
+                maxPerformance.total,
                 attributes.starRating
             )
         }
@@ -118,42 +116,15 @@ object ServerScorePP {
         )
         val maxPerformance = BeatmapDifficultyCalculator.calculateStandardPerformance(attributes)
 
+        // StandardPerformanceCalculator now applies the server APPP formula,
+        // skillset caps, score envelope and score multiplier internally.
         return Result(
             "appp",
-            capScorePP(calculateAPPP(performance.speed, performance.accuracy, performance.flashlight, stat.misses)),
-            capScorePP(calculateAPPP(maxPerformance.speed, maxPerformance.accuracy, maxPerformance.flashlight, 0)),
+            performance.total,
+            maxPerformance.total,
             attributes.starRating
         )
     }
-
-    private fun calculateRXPP(rosuPP: Double, ar: Double, objects: Int): Double {
-        var arBonus = 0.0
-        if (ar > 10.33) {
-            arBonus += 0.4 * (ar - 10.33)
-        } else if (ar < 8.0) {
-            arBonus += 0.01 * (8.0 - ar)
-        }
-
-        val objectScale = min(1.0, objects / 1000.0)
-        val finalPP = rosuPP * (1.0 + min(arBonus, arBonus * objectScale))
-        if (!finalPP.isFinite() || finalPP < 0) return 0.0
-        return finalPP
-    }
-
-    private fun calculateAPPP(speed: Double, accuracy: Double, flashlight: Double, misses: Int): Double {
-        var multiplier = 1.12
-        if (misses > 0) {
-            multiplier *= (1.0 - 0.02 * misses).coerceAtLeast(0.9)
-        }
-        return norm(1.1, 0.0, speed, accuracy, flashlight) * multiplier
-    }
-
-    /** No cap: only non-finite values are treated as zero. */
-    private fun capScorePP(pp: Double): Double =
-        if (!pp.isFinite() || pp <= 0) 0.0 else pp
-
-    private fun norm(p: Double, vararg values: Double) =
-        values.sumOf { it.coerceAtLeast(0.0).pow(p) }.pow(1.0 / p)
 
     private fun rateAdjustedApproachRate(ar: Double, clockRate: Double): Double {
         val preempt = BeatmapDifficulty.difficultyRange(

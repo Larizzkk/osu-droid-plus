@@ -38,6 +38,14 @@ class StandardDifficultyCalculator : DifficultyCalculator<StandardPlayableBeatma
         mods = playableBeatmap.mods.values.toSet()
         clockRate = playableBeatmap.speedMultiplier.toDouble()
         maxCombo = playableBeatmap.maxCombo
+        mapDurationSeconds = run {
+            val objects = beatmap.hitObjects.objects
+            if (objects.isEmpty()) 0.0 else {
+                val first = objects.minOfOrNull { it.startTime } ?: 0.0
+                val last = objects.maxOfOrNull { it.endTime } ?: first
+                (last - first) / 1000.0
+            }
+        }
         hitCircleCount = playableBeatmap.hitObjects.circleCount
         sliderCount = playableBeatmap.hitObjects.sliderCount
         spinnerCount = playableBeatmap.hitObjects.spinnerCount
